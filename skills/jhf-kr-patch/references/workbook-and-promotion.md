@@ -69,6 +69,7 @@ python -m tooling.<pipeline_pkg>.cli review-contract
 4. 반영 완료 후 전 파일의 해시와 정본↔mirror 0-diff parity를 재조회해 승격 완료를 확정한다.
 
 - **불변식**: Stage 2 `build`는 승격된 정본 레지스트리만 소비하고 후보 루트를 직접 읽지 않는다.
+- **책임 분리**: 상태 점검기(`inspect_patch_state.py`)는 `prepared-promotion-plan.json`의 JSON 형식(64-hex 해시, 엔트리 스키마, `human_reviewed: true`, `target.title` 일치)만 검증하며, 실제 파일 동일 세대 SHA-256 재대조와 정본↔mirror 0-diff 확인은 로컬 CLI 책임이다.
 - 승격 후 프로젝트 게이트 스위트(예: `workbook_gate`)를 실행해 회귀를 검증한다.
 
 ## 선택적 Frozen Context Pack & 검색 캐시

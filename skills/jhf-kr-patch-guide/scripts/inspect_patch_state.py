@@ -16,6 +16,7 @@ from typing import Any
 REPORT_TYPE = "guide_state_inspection"
 SCHEMA_VERSION = "0.2"
 TITLE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+SHA256_RE = re.compile(r"^[0-9A-Fa-f]{64}$")
 DECISION_ID_RE = re.compile(r"\b(D-\d{3,})\b")
 HYPOTHESIS_ID_RE = re.compile(r"\b(H-\d{3,})\b")
 PHASE_NUM_RE = re.compile(r"^(?:phase\s*)?([1-8])([ab])?(?:\b|\.)", re.IGNORECASE)
@@ -604,36 +605,92 @@ def _report_proof_success(res: dict[str, Any], layer: str, expected_title: str) 
     return _report_proof_layer(res, layer) == "success"
 
 
+def _is_valid_sha256(val: Any) -> bool:
+    return isinstance(val, str) and SHA256_RE.fullmatch(val) is not None
+
+
+def _is_safe_posix_rel_path(val: Any) -> bool:
+    if not isinstance(val, str) or not val or val != val.strip():
+        return False
+    if val.startswith("/") or "\\" in val or ":" in val or _is_placeholder(val):
+        return False
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in val):
+        return False
+    parts = val.split("/")
+    return not any(p in ("", ".", "..") or not p.strip() or _is_placeholder(p) for p in parts)
+
+
+def _is_valid_sealed_file_entry(item: Any) -> bool:
+    if not isinstance(item, dict):
+        return False
+    rk = item.get("root_kind")
+    return (
+        isinstance(rk, str)
+        and rk in ALLOWED_ROOT_KINDS
+        and _is_safe_posix_rel_path(item.get("rel_path"))
+        and _is_valid_sha256(item.get("sha256"))
+    )
+
+
 def _validate_budget_evidence_ref(
     rk: str,
     rp: str,
     dev_root: Path,
     artifact_root: Path,
     game_root: Path | None,
+    expected_title: str,
 ) -> bool:
-    """Validate a root_kind + POSIX rel_path budget evidence reference."""
-    if rk not in ALLOWED_ROOT_KINDS:
+    """Validate a declarative root_kind + POSIX rel_path budget evidence reference."""
+    if rk not in ("dev", "artifact", "game"):
         return False
     rp_clean = rp.strip()
-    if not rp_clean or rp_clean.lower() in PLACEHOLDER_EVIDENCE_TOKENS or _is_placeholder(rp_clean):
+    if not rp_clean or rp_clean.lower() in PLACEHOLDER_EVIDENCE_TOKENS or not _is_safe_posix_rel_path(rp_clean):
         return False
-    if "\\" in rp_clean or ":" in rp_clean or "\x00" in rp_clean:
+    if any(p.strip().lower() in PLACEHOLDER_EVIDENCE_TOKENS for p in rp_clean.split("/")):
         return False
-    parts = rp_clean.split("/")
-    if any(
-        p in ("", ".", "..")
-        or not p.strip()
-        or p.strip().lower() in PLACEHOLDER_EVIDENCE_TOKENS
-        or _is_placeholder(p)
-        for p in parts
-    ):
+    root = dev_root if rk == "dev" else (artifact_root if rk == "artifact" else game_root)
+    if root is None:
         return False
-    if rk == "dev":
-        return rel_exists_file(dev_root, rp_clean)
-    if rk == "artifact":
-        return rel_exists_file(artifact_root, rp_clean)
-    if rk == "game":
-        return game_root is not None and rel_exists_file(game_root, rp_clean)
+    target = safe_resolve_child(root, rp_clean)
+    if target is None:
+        return False
+    try:
+        if not target.is_file() or target.stat().st_size <= 0:
+            return False
+    except OSError:
+        return False
+    if rp_clean.lower().endswith(".json"):
+        try:
+            raw = target.read_text(encoding="utf-8")
+            obj = json.loads(
+                raw,
+                object_pairs_hook=_no_duplicate_object_pairs,
+                parse_constant=_reject_nonstandard_json,
+            )
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError):
+            return False
+        if not isinstance(obj, dict) or not obj:
+            return False
+        errs = obj.get("errors")
+        if (isinstance(errs, list) and len(errs) > 0) or (errs is not None and not isinstance(errs, list)):
+            return False
+        status = obj.get("status")
+        if status is not None and (
+            not isinstance(status, str)
+            or status.lower() in ("failed", "blocked", "uncertain", "error", "aborted", "rejected", "skipped")
+        ):
+            return False
+        target_obj = obj.get("target")
+        if "target" in obj and target_obj is not None:
+            if not isinstance(target_obj, dict):
+                return False
+            if "title" in target_obj and target_obj.get("title") is not None and target_obj.get("title") != expected_title:
+                return False
+        if "title_id" in obj and obj.get("title_id") is not None and obj.get("title_id") != expected_title:
+            return False
+        pl = obj.get("proof_layers")
+        if isinstance(pl, dict) and "runtime_memory" in pl and pl.get("runtime_memory") != "success":
+            return False
     return True
 
 
@@ -642,6 +699,7 @@ def _is_valid_runtime_budget_evidence(
     dev_root: Path,
     artifact_root: Path,
     game_root: Path | None,
+    expected_title: str,
 ) -> bool:
     """Accept only valid root-relative path strings, structured root_kind/rel_path dicts, or lists thereof."""
     if isinstance(val, str):
@@ -649,7 +707,7 @@ def _is_valid_runtime_budget_evidence(
         if not s or ":" not in s:
             return False
         prefix, rest = s.split(":", 1)
-        return _validate_budget_evidence_ref(prefix.strip(), rest, dev_root, artifact_root, game_root)
+        return _validate_budget_evidence_ref(prefix.strip(), rest, dev_root, artifact_root, game_root, expected_title)
     if isinstance(val, dict):
         if not val:
             return False
@@ -658,16 +716,19 @@ def _is_valid_runtime_budget_evidence(
             rp = val.get("rel_path")
             if not isinstance(rk, str) or not isinstance(rp, str):
                 return False
-            return _validate_budget_evidence_ref(rk.strip(), rp, dev_root, artifact_root, game_root)
+            return _validate_budget_evidence_ref(rk.strip(), rp, dev_root, artifact_root, game_root, expected_title)
         for k in ("rel_path", "report", "path"):
             v = val.get(k)
             if isinstance(v, str) and ":" in v:
                 prefix, rest = v.strip().split(":", 1)
-                if _validate_budget_evidence_ref(prefix.strip(), rest, dev_root, artifact_root, game_root):
+                if _validate_budget_evidence_ref(prefix.strip(), rest, dev_root, artifact_root, game_root, expected_title):
                     return True
         return False
     if isinstance(val, list):
-        return any(_is_valid_runtime_budget_evidence(item, dev_root, artifact_root, game_root) for item in val)
+        return any(
+            _is_valid_runtime_budget_evidence(item, dev_root, artifact_root, game_root, expected_title)
+            for item in val
+        )
     return False
 
 
@@ -1507,20 +1568,44 @@ def inspect_project(
                     ):
                         warnings.append(f"report_not_success:artifact:{pp_rel}:{cand_status.lower()}")
                         pp_bad = True
+                has_seal_evidence = False
+                for hash_key in ("sha256", "plan_sha256"):
+                    if hash_key in cand_obj:
+                        hval = cand_obj.get(hash_key)
+                        if hval is None or hval == "":
+                            continue
+                        if not _is_valid_sha256(hval):
+                            warnings.append(f"invalid_promotion_seal:artifact:{pp_rel}:{hash_key}")
+                            pp_bad = True
+                        else:
+                            has_seal_evidence = True
+                for list_key in ("entries", "files", "inputs", "outputs"):
+                    if list_key in cand_obj:
+                        lval = cand_obj.get(list_key)
+                        if lval is None:
+                            continue
+                        if not isinstance(lval, list):
+                            warnings.append(f"invalid_promotion_seal:artifact:{pp_rel}:{list_key}")
+                            pp_bad = True
+                        elif len(lval) > 0:
+                            if not all(_is_valid_sealed_file_entry(item) for item in lval):
+                                warnings.append(f"invalid_promotion_seal:artifact:{pp_rel}:{list_key}")
+                                pp_bad = True
+                            else:
+                                has_seal_evidence = True
                 if not pp_bad:
                     pp_valid = True
                     p5_present.append(f"artifact:{pp_rel}")
             break
     if not pp_exists:
         p5_missing.append("artifact:prepared-promotion-plan.json")
+        has_seal_evidence = False
 
     pp_status = pp_obj.get("status").lower() if isinstance(pp_obj.get("status"), str) else None
     pp_status_allowed = pp_status is None or pp_status in ALLOWED_PROMOTION_PLAN_STATUS
     pp_title_matches = isinstance(pp_obj.get("target"), dict) and pp_obj["target"].get("title") == title
-    has_seal_evidence = any(
-        bool(pp_obj.get(k))
-        for k in ("entries", "files", "inputs", "outputs", "sha256", "plan_sha256")
-    )
+    if not pp_valid:
+        has_seal_evidence = False
     plan_valid = pp_valid and not pp_bad and pp_title_matches and pp_status_allowed and has_seal_evidence
 
     hr_present = "human_reviewed" in pp_obj
@@ -1536,15 +1621,14 @@ def inspect_project(
     reviewed_count = pf_counts.get("reviewed")
     reviewed_is_int = isinstance(reviewed_count, int) and not isinstance(reviewed_count, bool)
     reviewed_invalid = has_reviewed_key and (not reviewed_is_int or reviewed_count < 0)
-    has_reviewed_count = reviewed_is_int and reviewed_count > 0
     explicit_zero_reviewed = reviewed_is_int and reviewed_count == 0
 
+    pf_title_ok = _report_target_matches(pf_res, title)
     human_review_verified = (
         hr_valid
-        and hr_raw is not False
+        and hr_raw is True
         and not reviewed_invalid
         and not explicit_zero_reviewed
-        and (hr_raw is True or has_reviewed_count)
     )
     promotion_completed = (
         pr_valid
@@ -1552,7 +1636,7 @@ def inspect_project(
         and pr_raw is not False
         and (pr_raw is True or pp_status == "promoted")
     )
-    promotion_verified = plan_valid and human_review_verified and promotion_completed
+    promotion_verified = plan_valid and pf_title_ok and human_review_verified and promotion_completed
 
     common_blocked = p1_status == "needs_review"
     if gr_res["needs_review"] or pf_res["needs_review"] or pp_bad:
@@ -1875,10 +1959,12 @@ def inspect_project(
     tt_blocks_budget = tt_res["exists"] and (
         tt_res["needs_review"]
         or not _report_target_matches(tt_res, title)
-        or tt_layer in ("failed", "blocked", "uncertain", "skipped")
+        or tt_layer != "success"
     )
-    tt_ok = tt_res["valid"] and _report_target_matches(tt_res, title) and not tt_blocks_budget
-    rbe_ok = _is_valid_runtime_budget_evidence(prof_obj.get("runtime_budget_evidence"), dev_root, eff_artifact, game_root)
+    tt_ok = _report_proof_success(tt_res, "runtime_memory", title)
+    rbe_ok = (not tt_res["exists"]) and _is_valid_runtime_budget_evidence(
+        prof_obj.get("runtime_budget_evidence"), dev_root, eff_artifact, game_root, title
+    )
     budget_verified_by_profile = (
         prof_res["valid"]
         and prof_title_matches
@@ -2447,7 +2533,7 @@ def run_self_tests() -> int:
         )
         _write_json(
             art7 / f"reports/{title}_text_output_trace_report.json",
-            _ok_report(title, report_type="text_output_trace_report"),
+            _ok_report(title, "runtime_memory", report_type="text_output_trace_report"),
         )
         _write_text(dev7 / "tooling/localization/term_priority_policy.md", "# policy\n")
         _write_text(dev7 / "tooling/localization/workbooks/main.xlsx", "stub\n")
@@ -2884,7 +2970,7 @@ def run_self_tests() -> int:
         )
         _write_json(
             art22 / f"reports/{title}_text_output_trace_report.json",
-            _ok_report(title, report_type="text_output_trace_report"),
+            _ok_report(title, "runtime_memory", report_type="text_output_trace_report"),
         )
         r22b = inspect_project(dev22, title, art22, game22)
         _check(r22b["translation_budget_mode"] == "original_span_no_grow", "case 22b growth false stays no-grow")
@@ -2928,9 +3014,32 @@ def run_self_tests() -> int:
         )
         r22_ft = inspect_project(dev22, title, art22, game22)
         _check(r22_ft["translation_budget_mode"] == "not_ready", "case 22 failed trace rejected")
+        pending_trace = _ok_report(title, report_type="text_output_trace_report")
+        _write_json(art22 / f"reports/{title}_text_output_trace_report.json", pending_trace)
+        _write_text(art22 / "reports/valid_ev.json", json.dumps({"target": {"title": title}, "status": "success"}) + "\n")
+        _write_json(
+            dev22 / f"tooling/notes/{title}_profile.json",
+            {
+                "title_id": title,
+                "engine_class": "custom_engine",
+                "growth_supported": True,
+                "runtime_budget_evidence": "artifact:reports/valid_ev.json",
+            },
+        )
+        r22_pend = inspect_project(dev22, title, art22, game22)
+        _check(r22_pend["translation_budget_mode"] == "original_span_no_grow", "case 22 pending trace blocks bypass")
+        miss_layer_trace = _ok_report(title, report_type="text_output_trace_report")
+        miss_layer_trace["proof_layers"].pop("runtime_memory", None)
+        _write_json(art22 / f"reports/{title}_text_output_trace_report.json", miss_layer_trace)
+        r22_ml = inspect_project(dev22, title, art22, game22)
+        _check(r22_ml["translation_budget_mode"] == "original_span_no_grow", "case 22 missing runtime_memory blocks bypass")
         _write_json(
             art22 / f"reports/{title}_text_output_trace_report.json",
-            _ok_report(title, report_type="text_output_trace_report"),
+            _ok_report(title, "runtime_memory", report_type="text_output_trace_report"),
+        )
+        _write_json(
+            dev22 / f"tooling/notes/{title}_profile.json",
+            {"title_id": title, "engine_class": "custom_engine", "growth_supported": True},
         )
         r22c = inspect_project(dev22, title, art22, game22)
         _check(r22c["translation_budget_mode"] == "profile_verified_budget", "case 22c verified promotes budget")
@@ -3232,7 +3341,7 @@ def run_self_tests() -> int:
         )
         _write_json(
             art29 / f"reports/{title}_text_output_trace_report.json",
-            _ok_report(title, report_type="text_output_trace_report"),
+            _ok_report(title, "runtime_memory", report_type="text_output_trace_report"),
         )
         _write_json(
             art29 / f"reports/{title}_preflight_report.json",
@@ -3472,6 +3581,31 @@ def run_self_tests() -> int:
                 "str_human_reviewed",
                 {"target": {"title": title}, "sha256": "a" * 64, "human_reviewed": "false", "promoted": True},
             ),
+            (
+                "bad_sha256",
+                {"target": {"title": title}, "sha256": "NOT_A_HASH", "human_reviewed": True, "promoted": True},
+            ),
+            (
+                "mixed_bad_plan_sha",
+                {"target": {"title": title}, "sha256": "a" * 64, "plan_sha256": "BAD", "human_reviewed": True, "promoted": True},
+            ),
+            (
+                "mixed_bad_entries",
+                {"target": {"title": title}, "sha256": "a" * 64, "entries": [{}], "human_reviewed": True, "promoted": True},
+            ),
+            (
+                "traversal_entry",
+                {
+                    "target": {"title": title},
+                    "entries": [{"root_kind": "dev", "rel_path": "../x", "sha256": "a" * 64}],
+                    "human_reviewed": True,
+                    "promoted": True,
+                },
+            ),
+            (
+                "missing_human_reviewed",
+                {"target": {"title": title}, "sha256": "a" * 64, "promoted": True},
+            ),
         ):
             _write_json(art33 / "prepared-promotion-plan.json", bad_plan)
             r33_bad = inspect_project(dev33, title, art33, game33)
@@ -3495,11 +3629,21 @@ def run_self_tests() -> int:
         )
         _write_json(
             art33 / "prepared-promotion-plan.json",
-            {"target": {"title": title}, "sha256": "a" * 64, "status": "prepared", "human_reviewed": True, "promoted": True},
+            {"target": {"title": title}, "sha256": "A" * 64, "status": "prepared", "human_reviewed": True, "promoted": True},
         )
         r33_ok = inspect_project(dev33, title, art33, game33)
-        _check(r33_ok["phase_states"][4]["status"] == "done", "case 33 prepared+promoted+sha256 allowed")
+        _check(r33_ok["phase_states"][4]["status"] == "done", "case 33 prepared+promoted+uppercase sha256 allowed")
         _check(r33_ok["tracks"]["convergence"]["ready"] is True, "case 33 convergence ready")
+
+        no_title_pf = _ok_report(title, report_type="preflight_report", counts={"reviewed": 1})
+        no_title_pf.pop("target", None)
+        _write_json(art33 / f"reports/{title}_preflight_report.json", no_title_pf)
+        r33_nt = inspect_project(dev33, title, art33, game33)
+        _check(r33_nt["phase_states"][4]["status"] != "done", "case 33 preflight without target title blocks done")
+        _write_json(
+            art33 / f"reports/{title}_preflight_report.json",
+            _ok_report(title, report_type="preflight_report", counts={"reviewed": 1}),
+        )
 
         for bad_proofs in ("failed", ["failed"]):
             bad_cc = _ok_report(title, report_type="container_contract_report")
@@ -3539,10 +3683,12 @@ def run_self_tests() -> int:
             },
         )
         _seed_phase3(dev34, art34, title)
-        _write_text(art34 / "reports/budget proof.json", "{}\n")
+        _write_json(art34 / "reports/budget proof.json", {"target": {"title": title}, "status": "success"})
+        _write_text(art34 / "reports/empty_proof.json", "{}\n")
+        _write_json(art34 / "reports/other_title_proof.json", {"target": {"title": "other_title"}, "status": "success"})
         _write_json(
             art34 / f"reports/{title}_text_output_trace_report.json",
-            _ok_report(title, report_type="text_output_trace_report"),
+            _ok_report(title, "runtime_memory", report_type="text_output_trace_report"),
         )
         for label, bad_prof in (
             ("title_only", {"title": title, "engine_class": "custom_engine", "growth_supported": True}),
@@ -3560,6 +3706,10 @@ def run_self_tests() -> int:
             ("dict_none", {"path": "none"}),
             ("dict_bogus", {"root_kind": "bogus", "rel_path": "x"}),
             ("missing_file", "artifact:reports/missing_proof.json"),
+            ("empty_json", "artifact:reports/empty_proof.json"),
+            ("other_title_json", "artifact:reports/other_title_proof.json"),
+            ("temp_uninjected", "temp:missing.json"),
+            ("backup_uninjected", "backup:missing.json"),
         ):
             _write_json(
                 dev34 / f"tooling/notes/{title}_profile.json",
@@ -3579,7 +3729,7 @@ def run_self_tests() -> int:
             r34_g = inspect_project(dev34, title, art34, game34)
             _check(r34_g["translation_budget_mode"] == "profile_verified_budget", f"case 34 {label} accepted")
 
-        for bad_rm in ("uncertain", "skipped"):
+        for bad_rm in ("pending", "uncertain", "skipped"):
             bad_tr = _ok_report(title, report_type="text_output_trace_report")
             bad_tr["proof_layers"]["runtime_memory"] = bad_rm
             _write_json(art34 / f"reports/{title}_text_output_trace_report.json", bad_tr)
