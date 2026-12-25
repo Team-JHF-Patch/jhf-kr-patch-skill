@@ -32,7 +32,8 @@ MAX_ASSET_SAMPLES = 40
 HIGH_ENTROPY_THRESHOLD = 7.2
 DEFAULT_EXTENSIONLESS_MIN_KB = 64
 DEFAULT_UNKNOWN_CONTAINER_MIN_KB = 1024
-MAX_TITLE_LEN = 128
+MAX_TITLE_LEN = 64
+TITLE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 # Bounded linear character classes prevent catastrophic backtracking on binary blobs.
 ASCII_FILENAME_RE = re.compile(
@@ -421,14 +422,12 @@ def is_safe_inside(candidate: Path, root_resolved: Path) -> bool:
 
 
 def validate_title(title: str) -> bool:
-    """Reject empty, oversized, or path-like logical title labels."""
+    """Validate filename-safe logical title_id matching inspect_patch_state.py."""
     if not title or len(title) > MAX_TITLE_LEN:
         return False
-    if any(ch in title for ch in ("/", "\\", ":", "\x00")):
+    if title in (".", "..") or ".." in title or title.startswith(("-", ".")):
         return False
-    if ".." in title:
-        return False
-    return True
+    return TITLE_RE.fullmatch(title) is not None
 
 
 def is_out_outside_game_root(out_path: Path, game_root_resolved: Path) -> bool:
@@ -2842,6 +2841,7 @@ def run_self_test() -> int:
         # 4. Title validation & --out inside game_root & hardlink-safe atomic replace.
         check(not validate_title("../evil"), "title traversal must be rejected")
         check(not validate_title("a/b") and not validate_title("a:b"), "title separators must be rejected")
+        check(not validate_title("Game Name") and not validate_title("-bad"), "title spaces/leading dash rejected")
         check(validate_title("sample_title-01"), "valid title rejected")
         check(not is_out_outside_game_root(c_dir / "report.json", c_dir.resolve()), "inside out rejected")
         hl_src = c_dir / "orig.dat"
@@ -3170,7 +3170,10 @@ def main() -> int:
         return run_self_test()
 
     if not validate_title(args.title):
-        print("ERR_SCAN_TITLE_INVALID: --title must be 1..128 chars without path separators or '..'", file=sys.stderr)
+        print(
+            "ERR_SCAN_TITLE_INVALID: --title must be 1..64 chars matching [A-Za-z0-9._-] without leading '.'/'-' or '..'",
+            file=sys.stderr,
+        )
         return 1
 
     if args.game_root is None or not args.game_root.is_dir():

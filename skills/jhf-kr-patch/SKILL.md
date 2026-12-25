@@ -7,13 +7,13 @@ description: >-
 
 # JHF Korean Patch
 
-PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 진입 1 -> 분석 트랙 `jhf-kr-patch-analyze` 2~3B || 번역 트랙 `jhf-kr-patch-localize` 4~5 -> 합류 6~8) 진입점이다.
+PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 1 -> 분석 2~3B `jhf-kr-patch-analyze` || 번역 4~5 `jhf-kr-patch-localize` -> 합류 6~8) 진입점이다.
 
 ## 역할과 경계
 
 1. **단계 가이드**: `jhf-kr-patch-guide`로 인터뷰, 결정·동의 문서화, 스캐폴딩을 진행한다.
-2. **분석 트랙**: `jhf-kr-patch-analyze`가 `Phase 2~3B`(엔진 스캔 `game-engine-structure-scan`, OSS 1차 해제 `game-engine-deep-research`, Ghidra 정적·컨테이너 스캐폴딩, 번역 측 기술 쟁점 해소)를 전담한다.
-3. **번역 트랙**: `jhf-kr-patch-localize`가 `Phase 4~5` 캐논·관계/말투, 워크북 번역 채우기, 윤문, 사람 검수 정책을 전담한다.
+2. **분석 트랙 (`Phase 2~3B`)**: `jhf-kr-patch-analyze`가 `game-engine-structure-scan`, `game-engine-deep-research`, Ghidra 정적·컨테이너·인코딩 스캐폴딩, 커스텀 글리프 초기 시딩(Phase 3 예외), 번역 측 기술 쟁점 해소를 전담한다.
+3. **번역 트랙 (`Phase 4~5`)**: `jhf-kr-patch-localize`가 캐논·관계/말투, 외부 추출본->워크북 부트스트랩, 번역 채우기·윤문·사람 검수 정책을 전담한다(Phase 4 CLI·`suite_manifest.json` 골격은 `jhf-kr-patch` 담당).
 4. **런타임 위임·합류 파이프라인**: `3B` 런타임 호출 구조와 커스텀 파서·훅 구현은 local tooling과 사용자 선택에 위임하고, `Phase 6~8` 표준 파이프라인을 연결한다.
 
 ## 경로 비의존 규칙
@@ -22,15 +22,9 @@ PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 진입 1 -> 분�
 - 루트(`dev_root`, `game_root`, `artifact_dir`, `backup_root`, `deploy_target`, 선택 `save_root`, `temp_root`)는 외부 주입하고 저장 경로는 `(root_kind, rel_path)`만 쓴다.
 - `rel_path`는 `/` 구분 상대 경로만 허용한다(이탈 시 `ERR_PATH_ESCAPE`). 탐색 전용 junction·symlink는 스캔·Git·`cwd`·복사·삭제 소스로 쓰지 않는다.
 
-## 분석 단계 7대 실행 원칙
+## 분석 원칙 정본
 
-1. **Data-Before-Code**: 코드보다 L0 고정 데이터, 세이브 잔류, `source_lock` 해시를 먼저 확인한다.
-2. **Loaded-Module 기준**: 언팩본은 정적 참고 전용이다. 패킹본 negative xref로 부재를 단정하지 않으며 훅 검증은 로드 모듈 메모리 기준으로 수행한다.
-3. **알고리즘 vs 인스턴스**: 알고리즘 가족만 가설로 참고하고 키 VA·청크 변종·함수 주소는 로컬 재증명한다.
-4. **ABI 교차검증**: 아키텍처·컴파일러·ABI 확정 후 역어셈블리로 호출 규약을 검증한다.
-5. **래퍼 분리와 Growth**: wrapper와 inner 오프셋을 분리한다. 소유권·SSO·할당/해제 쌍·self-alias·실패 원자성·수명·런타임 검증 전에는 growth를 금지한다.
-6. **Caller 소유권과 UI Callsite**: 공유 getter·sink 직결 훅을 피하고 caller xref·UI callsite를 역추적한다.
-7. **컨테이너 선행 검증**: 100% read-only 디코드, no-op round-trip, 물리 구간 중첩 차단을 먼저 통과한다.
+- 분석 7대 실행 원칙(Data-Before-Code, Loaded-Module 기준, 알고리즘 vs 인스턴스, ABI 교차검증, 래퍼 분리와 5단계 Growth, Caller 소유권과 UI Callsite, 컨테이너 선행 검증) 정본은 `jhf-kr-patch-analyze`를 따른다.
 
 ## 8단계 라우팅 표 (16개 전수 연결)
 
@@ -57,8 +51,8 @@ PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 진입 1 -> 분�
 
 ## 호출 시 동작 방식
 
-- **우선 트랙 질문·라우팅**: 방향이 미지정이면 디스크 상태(`inspect_patch_state.py` 또는 `session_boot.md`·`guide_state`)를 먼저 확인하고, 차단 경고가 없으면 **"분석 먼저(`jhf-kr-patch-analyze`) / 번역 먼저(`jhf-kr-patch-localize`) / 단계 가이드(`jhf-kr-patch-guide`)"**를 물어 라우팅한다. 추출본·워크북이 없을 때 "번역 먼저"를 고르면 기존 추출본·워크북 경로 제공 시 즉시 `jhf-kr-patch-localize`(`original_span_no_grow`)로, 없으면 최소 정적 추출(`Phase 1~3A`, `jhf-kr-patch-analyze`) 선행 후 바로 `jhf-kr-patch-localize`로 전환한다.
-- **양방향 전환**: 분석->번역(`3A` 완료·작업 전환)과 번역->분석(`needs_budget`/`needs_context`/미확인 제어코드/`needs_glyph_registry`) 시 상태 문서 3종과 `<title>_profile.json`을 플러시하고 상대 스킬(`jhf-kr-patch-analyze` <-> `jhf-kr-patch-localize`)로 넘긴다. 직행 요청 시 가이드를 재권고하지 않되, `<title>_guide_state.md`가 있으면 먼저 읽고 바뀐 항목만 갱신한다. 가이드 이탈은 플러시 후 직행, 복귀는 점검기 재실행으로 차이를 먼저 보고한다.
+- **진행 모드·우선 트랙 분리 질문**: 디스크 상태(`inspect_patch_state.py` 또는 `session_boot.md`·`guide_state`)를 먼저 확인하고, 차단 경고가 없으며 미확정이면 **진행 모드(`guide` | `direct`)**와 **우선 트랙(`analyze` | `localize` | `parallel`)**을 분리해 묻는다. 이미 확정된 `active_track`은 재질문하지 않는다. 추출본·워크북 없이 `localize`를 고르면 외부 추출본 제공 시 즉시 `jhf-kr-patch-localize`(`original_span_no_grow`)로, 없으면 최소 `Phase 1~3A` 선행 후 재질문 없이 `jhf-kr-patch-localize`로 복귀한다.
+- **양방향 전환**: 분석<->번역 전환 시 상태 문서 3종(`guide_state` 사용 시, `master_status`, `session_boot.md`)을 플러시하고, `<title>_profile.json`은 `jhf-kr-patch-analyze`가 갱신하며 `jhf-kr-patch-localize`는 요청·재평가 결과를 기록한다. 가이드 이탈은 플러시 후 직행, 복귀는 점검기 재실행으로 차이를 먼저 보고한다.
 - **공통 규칙**:
   - 사용자 구조 가설은 안전 게이트 안에서 우선 검증하고, 기각·실패 시 `negative_evidence` 기록 후 새 가설로 재분석한다(무근거 2회 연속 실패 시 중단, `references/evidence-and-safety-gates.md`).
   - 커스텀 구현 전 기존 도구·명세를 먼저 조사한다(웹은 허용 범위 내, `references/skill-and-tool-research.md`).

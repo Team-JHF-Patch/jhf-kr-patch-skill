@@ -65,6 +65,6 @@ tooling/notes/<title>_profile.json
 
 ## 다음 분기
 
-- **도구 trial 성공 및 read-only 추출 확인**: 결과를 기록하고 Skill 도구(`jhf-kr-patch`)의 `../jhf-kr-patch/references/container-and-repack-analysis.md` 흐름으로 진입한다. 리팩 미지원이나 부분 해제 영역은 `ghidra_seed_hints`와 함께 모델 및 사용자 선택으로 분기한다.
-- **도구 trial이 실패했거나, 알려진 도구가 없거나, 커스텀 구조가 남아 있는 경우**: negative evidence와 `ghidra_seed_hints`를 profile에 기록한다. 이후 Skill 도구(`jhf-kr-patch`)의 `../jhf-kr-patch/references/ghidra-and-abi-analysis.md` static-first 흐름과 모델 및 사용자 판단으로 전환한다.
+- **도구 trial 성공 및 read-only 추출 확인**: 결과를 기록하고 `jhf-kr-patch-analyze`(`../jhf-kr-patch/references/container-and-repack-analysis.md`) 흐름으로 진입한다. 리팩 미지원이나 부분 해제 영역은 `ghidra_seed_hints`와 함께 모델 및 사용자 선택으로 분기한다.
+- **도구 trial이 실패했거나, 알려진 도구가 없거나, 커스텀 구조가 남아 있는 경우**: negative evidence와 `ghidra_seed_hints`를 profile에 기록한다. 이후 `jhf-kr-patch-analyze`(`../jhf-kr-patch/references/ghidra-and-abi-analysis.md`) static-first 흐름과 모델 및 사용자 판단으로 전환한다.
 - **사용자 동의 거부**: 오프라인 candidate matrix를 profile에 남기고, 로컬 정적 분석(`../jhf-kr-patch/references/ghidra-and-abi-analysis.md`)으로 진행하거나 사용자 지시를 기다린다.

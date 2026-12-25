@@ -26,7 +26,7 @@ encoded_payload_bytes <= payload_budget_bytes
 | 필드 유형 | 예산·처리 계약 |
 | --- | --- |
 | 고정 폭 필드 (fixed-width) | 구조 확정 전 보수적으로 고정 폭 취급. 종단 바이트는 인코딩별로 산정한다(`CP949`/`UTF-8` C 문자열 `1B`, `UTF-16LE` `2B`, 역어셈블리로 증명된 non-NUL 고정길이·길이 접두 필드는 해당 메타데이터 바이트 적용). 입력 값이 `slot_total_bytes`인지 이미 종단 영역을 제외한 `payload_budget_bytes`인지 정규화해 경계값 테스트로 검증한다. |
-| 예산 계층 분리 | **저장 슬롯 예산**, **런타임 exact-map span**, **L4 렌더 가시 폭**을 서로 다른 제약으로 관리한다. |
+| 예산 계층 분리 | **저장 슬롯 예산(`payload_budget_bytes`)**, **원문 바이트 길이(`source_span_bytes`)**, **런타임 exact-map span**, **L4 렌더 가시 폭**을 서로 다른 제약으로 관리한다. `original_span_no_grow` 모드에서는 확인된 `source_span_bytes`와 `payload_budget_bytes` 중 작은 쪽을 적용하며 글자수는 표시 폭 참고값으로 둔다. |
 | 초과 분기 | `abbrev_candidate`가 예산 내이면 적용(노트 기록), 없거나 초과면 `needs_budget` 보류. **자동 절단 절대 금지.** |
 | 가변 길이 필드 (variable-length) | 포인터 테이블 offset·구조(절대/상대/RVA/index)가 확정된 경우에만 모든 포인터를 전수 재계산 후 decode-back으로 각 entry 시작 위치를 확인한다. 미확정이면 가변 팽창 금지(`blocked`). |
 
@@ -58,7 +58,7 @@ encoded_payload_bytes <= payload_budget_bytes
 ### 신규 타이틀 최초 생성(시딩) 3단계: Chicken-and-Egg 해소
 
 1. **미생성 시 fail-closed 정지**: 레지스트리가 없는 상태에서 Stage 1 `preflight`는 자동 시드하지 않고 `human_gate_extraction`으로 정지한다.
-2. **최초 시딩 단위**: `<title>_font_glyph_scope.json` 확정과 폰트 생성 도구 동의 게이트 통과 뒤에 초기 폰트 빌드와 레지스트리 최초 생성을 같은 변경 단위로 수행한다.
+2. **최초 시딩 단위**: `<title>_font_glyph_scope.json` 확정과 폰트 생성 도구 동의 게이트 통과 뒤에 `jhf-kr-patch-analyze`(Phase 3 예외 작업)가 초기 폰트 빌드와 레지스트리 최초 생성을 같은 변경 단위로 수행한다.
 3. **시딩 전 워크북 행 상태**: 시딩 전에는 바이트 초과(`needs_budget`)와 구분해 `blocked` 상태와 `review_notes: needs_glyph_registry`로 관리한다.
 
 ## 폰트 및 그래픽(Baked Text) 파이프라인

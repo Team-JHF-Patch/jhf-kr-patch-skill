@@ -12,10 +12,11 @@
 | --- | --- | --- |
 | `core` | 행 식별 및 패치 입력 필수 | `stable_id`, `source_text`, `translation`, `confidence` |
 | `conditional` | 구조가 존재할 때만 사용 | `surface_type`, `source_kind`, `container_path`, `file_path`, `record_id`, `line_no`, `runtime_index`, `field_name`, `speaker` |
-| `extension` | 분석·검수 보조(삭제 금지) | `abbrev_candidate`, `legacy_ko`, `scene_id`, `event_id`, `byte_budget`, `review_status`, `review_notes`, `canon_refs`, `context_refs`, `reviewed_ko`, `draft_ko_prior` |
+| `extension` | 분석·검수 보조(삭제 금지) | `abbrev_candidate`, `legacy_ko`, `scene_id`, `event_id`, `byte_budget`, `review_status`, `review_notes`, `reviewed_by`, `reviewed_at`, `canon_refs`, `context_refs`, `reviewed_ko`, `draft_ko_prior` |
 | `report_only` | 리포트/`refs_json`에 보존 | xref, raw offset, decoder diagnostics |
 
 - `core` 컬럼 누락 시 patch input 승격 금지. patch input 컬럼에는 **수식(formula) 금지**.
+- `review_status`가 `reviewed`인 행은 `reviewed_by`(역할명·별칭 허용)와 `reviewed_at` 공란을 `preflight`에서 차단한다.
 - 알 수 없는 컬럼은 삭제하지 않고 `workbook_shape_report.json`의 `unknown_columns`로 보존한다.
 - 물리 `line_no`와 `runtime_index`가 다르면 둘 다 둔다. 재정렬에도 `stable_id`가 깨지지 않아야 한다.
 - `translation`/`abbrev_candidate`가 빈 공식 draft는 patch builder에서 `0 candidates / 0 errors` no-op contract를 먼저 통과해야 한다.

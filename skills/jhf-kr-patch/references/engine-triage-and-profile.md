@@ -170,6 +170,7 @@
 - `title_id`, `root_kind`별 상대 경로 규칙, `runtime_target`(스캐너 `runtime_target_candidates` 검증 후 확정), `static_reference`
 - `engine_class`(`known_engine` | `custom_engine` | `unknown`), `confidence`, `coverage`, `negative_evidence`, `recommended_next_step`
 - 스캐너 인계 필드: `oss_unpack_candidates`(1차 OSS 해제 후보), `protector_signals`(분리된 DRM·프로텍터 식별 신호), `unmapped_known_formats`(표준 아카이브, 미매핑 패커), `ghidra_seed_hints`(정적 분석 시드, 주의점, 앵커)
+- 점검기 판정 연동 필드(선택): `narrow_rescan_completed`(재스캔 수행 여부), `growth_supported`(런타임 확장 가능 여부), `budget_verified`/`runtime_budget_evidence`(확장 예산 검증 근거), `requires_glyph_registry`(커스텀 글리프 레지스트리 필수 여부)
 - 컨테이너, 압축, 인코딩, 폰트, 스크립트 후보 매트릭스(`evidence`, `confidence`, `next_test`)
 - `confirmed`, `strong_hypothesis`, `weak_hypothesis`, `unknown` 분리. 시리즈 선례는 로컬 증명 전까지 `strong_hypothesis` 또는 `weak_hypothesis`로 둔다.
 - 실행 가능한 다음 단일 검증 명령과 stale 무효화 조건(원본 해시 또는 게임 버전 변경)

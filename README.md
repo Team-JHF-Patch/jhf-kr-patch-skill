@@ -47,7 +47,7 @@ PC와 레거시 게임의 한국어 패치를 진행할 때 반복되는 엔진 
 
 1. `https://github.com/Team-JHF-Patch/jhf-kr-patch-skill` 저장소의 대상 커밋 SHA를 읽기 전용으로 사전 감사합니다.
 2. 프로젝트 로컬 `.agents/skills/`에 고정하고 `skills-lock.json`에 출처와 커밋 SHA를 기록합니다.
-3. 프로젝트의 자체 파이프라인 문서(`pipeline.md`, `suite_manifest.json`)와 `AGENTS.md` 라우팅이 자리 잡으면 온보딩용으로 둔 라우터 스킬은 프로젝트에서 제거해도 됩니다.
+3. 프로젝트의 자체 파이프라인 문서(`pipeline.md`, `suite_manifest.json`)와 `AGENTS.md` 라우팅이 자리 잡으면 온보딩용으로 둔 라우터 스킬은 프로젝트에서 제거해도 됩니다. 단, 다른 스킬들이 `skills/jhf-kr-patch/references/` 아래 문서를 상대 경로로 참조하므로 공통 레퍼런스를 먼저 이관하고 남은 스킬의 상대 링크를 재검증해야 합니다.
 
 ## 스킬 구성
 
@@ -62,11 +62,11 @@ PC와 레거시 게임의 한국어 패치를 진행할 때 반복되는 엔진 
 
 ## 작업 흐름
 
-1. 신규 착수나 현재 위치 확인 시 `jhf-kr-patch-guide`로 산출물 상태를 점검하고, 진입점이나 `3A` 분기점에서 **분석 먼저(`jhf-kr-patch-analyze`) / 번역 먼저(`jhf-kr-patch-localize`) / 병행**을 물어 라우팅합니다.
+1. 신규 착수나 현재 위치 확인 시 `jhf-kr-patch-guide`로 산출물 상태를 점검하고, **진행 모드(`guide` | `direct`)**와 **우선 트랙(`analyze` | `localize` | `parallel`)**을 분리해 확인한 뒤 라우팅합니다. 공통 진입은 Phase 1, 분석 트랙은 Phase 2~3B, 번역 트랙은 Phase 4~5, 합류는 Phase 6~8입니다.
 2. 분석 트랙(`jhf-kr-patch-analyze`)은 `game-engine-structure-scan`으로 게임 폴더를 읽기 전용 스캔해 실행 파일, 패킹 여부, 엔진 후보, 컨테이너 구조를 정리하고, `oss_unpack_candidates`가 잡히면 `game-engine-deep-research`로 외부 OSS 도구를 사전 감사·별도 동의 아래 1차 추출합니다.
 3. 자체 엔진이나 미해결 구조가 남으면 Ghidra 정적 분석·추출(Phase 3A)까지 스캐폴딩하고, 프로젝트별 차이가 큰 런타임 대사 호출 구조 분석(Phase 3B)은 모델·사용자 판단에 위임합니다.
-4. 추출본·워크북이 준비되면(또는 `3A` 완료 직후) `jhf-kr-patch-localize`로 캐논·관계/말투·워크북 생성(Phase 4)과 번역 채우기·윤문·검수(Phase 5, 미해명 시 `no-grow`)를 진행하며, 작업 중 바이트 예산·화자 ID·제어코드·글리프 쟁점이 생기면 `jhf-kr-patch-analyze`로 다시 넘기는 양방향 전환을 지원합니다.
-5. 분석과 번역이 준비되면 인게임 적용·빌드(런처 포함, Phase 6) -> 안정화(Phase 7) -> 릴리즈(Phase 8)로 합류합니다.
+4. 추출본·워크북이 준비되면(또는 `3A` 완료 직후) `jhf-kr-patch-localize`로 캐논·관계/말투·워크북 생성(Phase 4, CLI·`suite_manifest`는 `jhf-kr-patch` 담당)과 번역 채우기·윤문·검수(Phase 5, 미해명 시 `no-grow`)를 진행하며, 기술 쟁점(바이트 예산·화자 ID 기술 출처·제어코드·글리프)이 생기면 `jhf-kr-patch-analyze`로 넘기는 양방향 전환을 지원합니다.
+5. 분석과 번역(사람 검수·정본 승격 포함)이 준비되면 인게임 적용·빌드(런처 포함, Phase 6) -> 안정화(Phase 7) -> 릴리즈(Phase 8)로 합류합니다.
 
 ## 레퍼런스
 

@@ -14,17 +14,18 @@
 | `<title>_unified_canonical_glossary.json` | `tooling/localization/glossary/` | 기계 소비용 통합 용어집 projection |
 | `<title>_speaker_voice_guide.md` | `tooling/localization/context/<title>/` | 화자별 말투·호칭·관계성 기준 |
 
-- **정본 단일화 규칙**: 프로젝트당 편집 가능한 캐논 정본을 하나로 지정한다. 예시는 `_proper_noun_style_guide.xlsx` 단일, 또는 `canon`, `style`, `relationship`, `decisions`, `review_queue` 시트를 포함한 통합 `canon.xlsx` 단일이다.
+- **정본 단일화 규칙**: 프로젝트당 편집 가능한 캐논 정본을 하나로 지정해 `term_priority_policy.md`에 위치를 선언한다. 예시는 `glossary/`의 `_proper_noun_style_guide.xlsx` 단일, 또는 `canon/`의 통합 `canon.xlsx` 단일이다.
   - 두 파일을 병행할 때는 도메인별 단일 owner와 충돌 우선순위를 `term_priority_policy.md`에 명시한다.
-  - 모든 JSON, CSV, 캐시 projection은 지정된 `.xlsx` 정본에서 파생한다.
+  - `context/` 문서는 세계관·말투·결정 근거 및 이력이며, 모든 JSON/CSV projection은 선언된 `.xlsx` 정본에서 파생한다.
 
-### 캐논 상태 및 `approved` 승격 3조건
+### 캐논 상태 및 `approved` 승격 조건
 
 - **캐논 상태**: `candidate` -> `needs_context` / `needs_decision` -> `approved`. 폐기는 `deprecated`, 참고 전용은 `reference_only`다.
-- `approved` 승격 3조건:
+- `approved` 승격 조건(**아래 3조건 + 사용자 합의 모두 필수**):
   1. 실제 인게임 문맥 근거가 1건 이상 확보됐다. 단, 말투(`style`)와 관계성(`relationship`)은 최소 2건 이상의 mapped dialogue 근거와 종결어미, 인칭, 호칭, 존대 기준 기록이 필요하며 단일 근거면 `needs_context`로 둔다.
   2. 다른 표면 및 기존 확정 캐논과 충돌하지 않는다.
-  3. UI와 고정폭 노출 용어는 `encoding-and-font-analysis.md`의 바이트와 표시 폭 예산 확인을 마쳤다.
+  3. UI와 고정폭 노출 용어는 `encoding-and-font-analysis.md`의 바이트(`source_span_bytes`/`payload_budget_bytes`)와 표시 폭 예산 확인을 마쳤다.
+  4. 사용자 합의(결정 로그 또는 대화 확인)를 거쳤다. 근거가 부족한 합의안은 `needs_context`/`needs_decision`에 둔다.
 
 ## 고유명사 번역 우선순위 정책 (단일 Owner)
 
@@ -55,7 +56,7 @@
 ## 조기 착수·분석 병행 번역 및 검수 흐름
 
 - **조기 착수**: 정적 분석(Phase 3A)에서 대사 추출과 `stable_id` 식별이 완료되면, 런타임 호출 구조 해명(Phase 3B) 완료를 기다리지 않고 캐논과 워크북을 먼저 생성해 번역 채우기·검수를 병행할 수 있다.
-- **미해명 표면의 원본 제약 (`no-grow`)**: 호출 구조나 `growth_supported`가 완전히 해명되지 않은 표면은 `encoding-and-font-analysis.md`의 고정 폭·원본 글자수/바이트 제약(`translation_budget_mode: original_span_no_grow`) 안에서 보수적으로 번역한다. 초과 시 자동 절단하지 않고 `abbrev_candidate`를 병기하거나 `needs_budget`으로 보류하며, 해명 완료 후 확장 가능 표면만 `profile_verified_budget` 기준으로 재평가한다.
+- **미해명 표면의 원본 제약 (`no-grow`)**: 호출 구조나 `growth_supported`가 완전히 해명되지 않은 표면은 `encoding-and-font-analysis.md` 기준 확인된 `source_span_bytes`(원문 바이트 길이)와 `payload_budget_bytes`(슬롯 용량) 중 작은 쪽(`translation_budget_mode: original_span_no_grow`) 안에서 보수적으로 번역한다(글자수는 표시 폭 참고). 초과 시 자동 절단하지 않고 `abbrev_candidate`를 병기하거나 `needs_budget`으로 보류하며, `3B`와 프로필 근거가 검증된 표면만 `profile_verified_budget` 기준으로 재평가한다.
 - **번역·윤문·검수 실행**: 번역 트랙에서는 전용 정책 스킬 `jhf-kr-patch-localize`가 추출 대사에서 고유명사·인물 쌍 근거를 수집해 캐논 초안을 만들고, 인물 간 관계·호칭·말투를 대화형으로 다듬어 `approved` 확정한 뒤 초벌(`draft`) -> 기계 점검 -> 사람 교차검수(`reviewed`) -> 정본 승격(`preflight -> prepare-promotion -> promote`) 순으로 진행한다.
 
 ## 번역 Row 상태 및 품질 Gate

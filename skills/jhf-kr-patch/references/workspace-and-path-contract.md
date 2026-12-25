@@ -101,7 +101,7 @@
 
 - **원시 출력 외부화**: 스캔 JSON, Ghidra export, 웹 리서치 원문은 `<artifact_dir>/reports/`에 저장한다. 상태 문서와 대화에는 `(root_kind, rel_path)`, 해시, 핵심 결론만 남긴다.
 - **플러시 시점과 순서**: Phase 전환, 장기 정적·런타임 분석 서브목표 완료 시, 가설 기각·재분석 전, 가이드↔직행 전환 전, 동의 대기·중단 전, 컨텍스트 압축·새 세션 전에는 `<title>_guide_state.md`(사용 시) -> `<title>_master_status.md` -> `session_boot.md` 순서로 갱신하고 세 문서의 현재 작업·중단점이 일치하는지 확인한다.
-- **`session_boot.md` 최소 필드**: 현재 1-task, 작업 모드(`guide` | `direct`), 다음 단일 행동, 대기 게이트, 필수 근거 파일 링크.
+- **`session_boot.md` 최소 필드**: 현재 1-task, 작업 모드(`guide` | `direct`), 활성 트랙(`active_track`), 예산 모드(`translation_budget_mode`), 다음 단일 행동, 대기 게이트, 필수 근거 파일 링크.
 - **재개 순서**: `session_boot.md` -> 활성 D/H/Q(사용 시) -> 상태 점검기(사용 시) -> 현재 작업에 필요한 레퍼런스 1~2개 섹션만 온디맨드 로드한다. 지원하는 하네스에서는 `/compact` 또는 새 세션 전환을 권고할 수 있으나 실행은 사용자 선택이다.
 
 ## Windows-native 셸 및 도구 코드 규약

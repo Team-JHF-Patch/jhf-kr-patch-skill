@@ -11,7 +11,7 @@
 
 ## Stage 0 진입 전 부트스트랩 조건
 
-- Phase 1~3 분석을 마친 신규 타이틀이 Phase 4+ 반복 운영으로 넘어갈 때는 먼저 **단일 패치 패키지 CLI(`tooling.<pipeline_pkg>.cli`)** 와 최소 **`suite_manifest.json`** 골격을 구축한다.
+- Phase 3A 정적 추출 완료 또는 기존 워크북 보유로 Phase 4+ 반복 운영에 들어가는 타이틀은 먼저 **단일 패치 패키지 CLI(`tooling.<pipeline_pkg>.cli`)** 와 최소 **`suite_manifest.json`** 골격을 구축한다(담당: `jhf-kr-patch`).
 - CLI가 아직 구축되지 않은 상태에서는 Stage 1~7P 완료를 주장하지 않고, `evidence-and-safety-gates.md`의 수동 동의 기록 템플릿과 `surface-and-runtime-ownership.md`의 단일 변수 PoC 사다리만 사용한다.
 
 ## 단일 패치 CLI와 전용 Guard 진입점 분리

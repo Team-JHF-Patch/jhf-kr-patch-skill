@@ -37,7 +37,7 @@ updated: YYYY-MM-DD
 | 7 | 안정화 | Stage 3~4 | pending | | 회귀 8축 매트릭스, 단일 변수 보수, 6단 복구 proof |
 | 8 | 릴리즈·L4 proof·핸드오프 | Stage 5T~7P | pending | | Gate 1/2 승인, 패키지 검증, `A1~E5` audit, same-run L4 기록 |
 
-허용 상태: `pending` | `in_progress` | `needs_review` | `done` | `skipped` (`skipped`는 중도 도입 등 합의된 건너뜀이며 proof 완료로 간주하지 않는다).
+허용 상태: `pending` | `in_progress` | `needs_review` | `done` | `skipped` (`skipped`는 중도 도입 등 합의된 건너뜀이며 proof 완료로 간주하지 않는다). `Phase` 열은 `3A`/`3B` 세부 표기를 허용한다(점검기는 Phase `3`으로 집계).
 
 ## Decision Log
 
@@ -66,6 +66,14 @@ updated: YYYY-MM-DD
 ### Negative Evidence & Web Research Log
 
 - `<Phase / 대상>`: `<실패·기각 조건(동일 조건 반복 금지) 또는 웹 리서치 결과(유사 사례·포맷 명세·OSS 유무 및 미발견 negative_evidence)>`
+
+## Handoff Queue
+
+| ID | 방향 | 유형 | stable_id | 요청 / 결과 | 상태 |
+| --- | --- | --- | --- | --- | --- |
+| HQ-001 | `localize->analyze` | `<needs_budget\|speaker_id\|control_code\|glyph>` | `<stable_id>` | `<요청 내용 / 해소 근거>` | `open` |
+
+허용 상태: `open` | `resolved` | `unresolved` (`unresolved`는 새 근거 없이 재전송하지 않는다).
 
 ## Open Frontier
 
