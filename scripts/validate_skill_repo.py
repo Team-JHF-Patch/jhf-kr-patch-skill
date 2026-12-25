@@ -18,7 +18,7 @@ SKILLS_DIR = ROOT / "skills"
 MAIN_SKILL = SKILLS_DIR / "jhf-kr-patch"
 REFS_DIR = MAIN_SKILL / "references"
 TEMPLATES_DIR = MAIN_SKILL / "templates"
-EXPECTED_VERSION = "0.3.0"
+EXPECTED_VERSION = "0.4.0"
 EXPECTED_PLUGIN_NAME = "jhf-kr-patch"
 EXPECTED_SKILLS = (
     "game-engine-deep-research",

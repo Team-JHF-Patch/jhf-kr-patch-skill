@@ -5,6 +5,23 @@
 - 버전 표기와 플러그인 매니페스트·Git 태그는 모두 SemVer 3자리(`<major>.<minor>.<patch>`, 예: `0.3.0`)로 통일합니다.
 - 호환 변경·문서/정책 보강은 `<patch>`, 기능/구조 개편은 `<minor>`, 장기 안정화 승격은 `1.0.0`을 올립니다.
 
+## 0.4.0 - 2026-12-25
+
+6개 스킬 대칭 2-트랙(분석·번역 병행 후 합류) 아키텍처로 재편하고, 대화형 단계별 가이드와 결정적 상태 점검기(`inspect_patch_state.py`), 번역·캐논 전용 정책 스킬을 도입했습니다.
+
+- **6개 스킬 대칭 2-트랙 아키텍처 및 신규 스킬 3종 도입**:
+  - `jhf-kr-patch-guide`: 동봉 상태 점검기로 산출물과 2-트랙 상태를 읽기 전용 점검한 뒤, 0라운드 부트스트랩과 진행 모드(`guide`/`direct`)·우선 트랙(`analyze`/`localize`/`parallel`) 분리 질문으로 열린 결정만 라운드별로 인터뷰합니다. 사용자 가설 격리·우선 검증, 중도 도입 `skipped` 선언, 직행 모드(`session_boot.md`) 전환을 지원합니다.
+  - `jhf-kr-patch-analyze`: 번역 캐논·윤문 문맥을 분리한 채 Phase 2~3B(엔진 스캔·OSS 1차 해제 조율, Ghidra 정적 분석·컨테이너·인코딩 스캐폴딩, 런타임 대사 호출 구조 위임, 3A 완료 분기 질문, 번역 트랙 기술 쟁점 해소)를 전담합니다. `game-engine-structure-scan`과 `game-engine-deep-research`의 반환 경로를 분석 트랙으로 통일했습니다.
+  - `jhf-kr-patch-localize`: Ghidra·런처 문맥을 분리한 채 Phase 4~5(고유명사·인물 관계 수집 기반 캐논 생성, `[고유명사 확인]`·`[관계/말투 확인]` 대화형 카드, `no-grow` 안전선, 6대 번역 품질 정책, 사람 검수 권위, 외부 추출본 기반 워크북 부트스트랩)를 전담합니다.
+  - 공통(Phase 1) -> 분석 트랙(Phase 2~3B) || 번역 트랙(Phase 4~5, 정적 추출 또는 워크북 보유 시 조기 진입) -> 합류(Phase 6~8, 빌드·런처·안정화·릴리즈) 경계, `Handoff Queue` 양방향 전환, `templates/guide-state.md` 상태 문서를 정립했습니다.
+- **결정적 프로젝트 상태 점검기 신설 (`skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py`)**:
+  - Python 표준 라이브러리 전용 read-only 상태 점검기(`*_guide_inspection.json`, 호스트 절대경로 0건): 논리 루트 중첩·상위 경로 symlink/junction 차단, `--title` 파일명 안전 `title_id`(`^[A-Za-z0-9._-]+$`, 1~64자) 통일, `--out` 원자적 교체 및 타 타이틀·비호환 리포트 덮어쓰기 거부(`ERR_GUIDE_OUT_REFUSE_OVERWRITE`), 중복 JSON 키·비표준 상수·비-객체 `proof_layers`·`report_type` 12종·`counts.files_scanned == 0` 모순 차단을 구현했습니다.
+  - `guide_state.md`의 `Current Position`(`active_track`/`translation_budget_mode`/`current_phase`) 파싱과 실측 괴리 경고·`recommended_action`, `3A`/`3B` 분리 행 엄격 건너뜀(두 행 모두 존재하고 `skipped`일 때만 Phase 3 건너뜀), `original_span_no_grow` 기본 예산과 프로필 `title_id`·bool 플래그·실재 근거·정상 trace 기반 `profile_verified_budget` 승격을 적용했습니다.
+  - `prepared-promotion-plan.json`의 `target.title` 일치·봉인 해시/엔트리·`human_reviewed`·`promoted` AND 판정(부정값·비-bool·모순 상태·`errors` 차단), Phase 6 자체 배포 증명(`build_apply == "success"`), Phase 8 L4 가시 증명 전 `in_progress`(`package_release_verified_l4_pending`) 유지, 전역 차단 중 허용 필드·긍정 노트·합류 완료 표기 억제, 커스텀 글리프 미시딩(`analyze`) 및 Phase 4 CLI 전용(`jhf-kr-patch`) 담당 라우팅, 중도 도입·합류 후 `skipped` 시 `scope_reassessment_required` 재평가, 결정적 합성 회귀 `--self-test` 35케이스를 포함했습니다.
+- **문서 문체 정제·계약 정합화 및 검증기·CI 동기화**:
+  - 6개 `SKILL.md`(`<= 8,192B`)와 16개 레퍼런스 문서의 가독성과 실행 명확성을 정제하고, `report-contracts.md`(상태 점검 스키마·허용 `report_type` 12종·`prepared-promotion-plan.json` 필드·Phase 5 `done` vs `convergence.ready` 조건 분리), `workbook-and-promotion.md`(`reviewed_by`/`reviewed_at`·`source_span_bytes`/`payload_budget_bytes`·3단계 승격 봉인 필드), `canon-and-translation-quality.md`(`approved` 조건 통일), `encoding-and-font-analysis.md`(커스텀 글리프 최초 시딩 담당 명시), `README.md`, `CONTRIBUTING.md`, 매니페스트 3종(`0.4.0`)을 동기화했습니다.
+  - `scripts/validate_skill_repo.py`(`EXPECTED_VERSION="0.4.0"`): 필수 스킬 6종(`EXPECTED_SKILLS`) 및 `inspect_patch_state.py` `-I -B -O` `--self-test` 자동 연동을 추가하고, `.github/workflows/validate.yml`로 Linux·Windows 자동 무결성 검증을 구성했습니다.
+
 ## 0.3.0 - 2026-12-25
 
 결정적 엔진·구조 스캐너(`scan_game_structure.py`) 도입과 4단 스캐폴딩·위임 아키텍처 개편을 반영하고, 검증기·안전·릴리즈·문서 계약 정합성을 강화했습니다.
