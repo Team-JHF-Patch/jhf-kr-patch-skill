@@ -632,6 +632,60 @@ def _is_valid_sealed_file_entry(item: Any) -> bool:
     )
 
 
+def _evaluate_source_lock(
+    dev_root: Path,
+    rel_path: str,
+    warnings: list[str],
+    advisory_warnings: list[str],
+) -> dict[str, Any]:
+    """Validate source_lock schema strictly while allowing empty entries as in_progress."""
+    base = evaluate_struct_json(dev_root, "dev", rel_path, warnings)
+    if not base["exists"]:
+        return {"exists": False, "valid": False, "empty": False, "unverified": False, "needs_review": False}
+    if base["needs_review"] or not isinstance(base["obj"], dict):
+        return {"exists": True, "valid": False, "empty": False, "unverified": False, "needs_review": True}
+    entries = base["obj"].get("entries")
+    if not isinstance(entries, list):
+        warnings.append(f"invalid_source_lock:dev:{rel_path}")
+        return {"exists": True, "valid": False, "empty": False, "unverified": False, "needs_review": True}
+    if len(entries) == 0:
+        return {"exists": True, "valid": False, "empty": True, "unverified": False, "needs_review": False}
+    seen_keys: set[tuple[str, str]] = set()
+    has_unverified = False
+    for item in entries:
+        if not isinstance(item, dict):
+            warnings.append(f"invalid_source_lock:dev:{rel_path}")
+            return {"exists": True, "valid": False, "empty": False, "unverified": False, "needs_review": True}
+        rk = item.get("root_kind")
+        rp = item.get("rel_path")
+        sh = item.get("sha256")
+        sz = item.get("size")
+        bl = item.get("baseline")
+        if (
+            not isinstance(rk, str)
+            or rk not in ALLOWED_ROOT_KINDS
+            or not _is_safe_posix_rel_path(rp)
+            or not _is_valid_sha256(sh)
+            or not isinstance(sz, int)
+            or isinstance(sz, bool)
+            or sz < 0
+            or not isinstance(bl, str)
+            or not bl.strip()
+        ):
+            warnings.append(f"invalid_source_lock:dev:{rel_path}")
+            return {"exists": True, "valid": False, "empty": False, "unverified": False, "needs_review": True}
+        key = (rk, rp)
+        if key in seen_keys:
+            warnings.append(f"invalid_source_lock:dev:{rel_path}")
+            return {"exists": True, "valid": False, "empty": False, "unverified": False, "needs_review": True}
+        seen_keys.add(key)
+        if bl.strip().lower() == "unverified":
+            has_unverified = True
+    if has_unverified and "source_lock_baseline_unverified" not in advisory_warnings:
+        advisory_warnings.append("source_lock_baseline_unverified")
+    return {"exists": True, "valid": True, "empty": False, "unverified": has_unverified, "needs_review": False}
+
+
 def _validate_budget_evidence_ref(
     rk: str,
     rp: str,
@@ -1118,8 +1172,8 @@ def inspect_project(
     if not cfg_example_found:
         p1_missing.append("dev:.jhf-kr-patch/config.json.example")
 
-    sl_res = evaluate_struct_json(dev_root, "dev", source_lock_rel, warnings)
-    if sl_res["valid"]:
+    sl_res = _evaluate_source_lock(dev_root, source_lock_rel, warnings, advisory_warnings)
+    if sl_res["valid"] or sl_res["empty"]:
         p1_present.append(f"dev:{source_lock_rel}")
     else:
         p1_missing.append(f"dev:{source_lock_rel}")
@@ -1856,6 +1910,8 @@ def inspect_project(
         p1_notes.append("artifact_in_game_root")
     if guide_state_bad:
         p1_notes.append("malformed_guide_state")
+    if sl_res["empty"]:
+        p1_notes.append("source_lock_entries_empty")
 
     phase_states = [
         build_phase_entry(1, p1_status, p1_present, p1_missing, p1_notes),
@@ -2292,7 +2348,20 @@ def _seed_phase1(dev: Path, art: Path, game: Path, title: str) -> None:
     _write_text(dev / f"tooling/notes/{title}_master_status.md", "# status\n")
     _write_text(dev / ".gitignore", "analysis_out/\n")
     _write_text(dev / ".jhf-kr-patch/config.json.example", "{}\n")
-    _write_json(dev / f"tooling/config/{title}_source_lock.json", {"entries": []})
+    _write_json(
+        dev / f"tooling/config/{title}_source_lock.json",
+        {
+            "entries": [
+                {
+                    "root_kind": "game",
+                    "rel_path": "Game.exe",
+                    "sha256": "a" * 64,
+                    "size": 1024,
+                    "baseline": "verified",
+                }
+            ]
+        },
+    )
     _write_json(art / f"reports/{title}_readiness_report.json", _ok_report(title, report_type="readiness_report"))
     _write_json(game / "_originals/manifest.json", {"entries": []})
 
@@ -4062,6 +4131,81 @@ def run_self_tests() -> int:
             r36c2["recommended_action"]["skill"] == "game-engine-deep-research",
             "case 36c2 analyze track routes to game-engine-deep-research",
         )
+
+        # 37. source_lock schema validation: malformed -> needs_review, empty -> in_progress (skippable), unverified -> done+advisory
+        for label, bad_sl in (
+            ("garbage", {"garbage": True}),
+            (
+                "dup_entry",
+                {
+                    "entries": [
+                        {"root_kind": "game", "rel_path": "Game.exe", "sha256": "a" * 64, "size": 10, "baseline": "verified"},
+                        {"root_kind": "game", "rel_path": "Game.exe", "sha256": "b" * 64, "size": 10, "baseline": "verified"},
+                    ]
+                },
+            ),
+            (
+                "bad_sha",
+                {"entries": [{"root_kind": "game", "rel_path": "Game.exe", "sha256": "BAD", "size": 10, "baseline": "verified"}]},
+            ),
+            (
+                "bool_size",
+                {"entries": [{"root_kind": "game", "rel_path": "Game.exe", "sha256": "a" * 64, "size": True, "baseline": "verified"}]},
+            ),
+            (
+                "neg_size",
+                {"entries": [{"root_kind": "game", "rel_path": "Game.exe", "sha256": "a" * 64, "size": -1, "baseline": "verified"}]},
+            ),
+        ):
+            dev37, art37, game37 = base / f"c37_{label}_dev", base / f"c37_{label}_art", base / f"c37_{label}_game"
+            _seed_phase1(dev37, art37, game37, title)
+            _write_json(dev37 / f"tooling/config/{title}_source_lock.json", bad_sl)
+            _write_text(
+                dev37 / f"tooling/notes/{title}_guide_state.md",
+                "\n".join(
+                    [
+                        "## Phase Progress (1~8)",
+                        "| Phase | 이름 | 대응 Stage | 상태 | 근거 | Exit Gate |",
+                        "| --- | --- | --- | --- | --- | --- |",
+                        "| 1 | ws | pre | skipped | | |",
+                    ]
+                )
+                + "\n",
+            )
+            r37 = inspect_project(dev37, title, art37, game37)
+            _check(r37["phase_states"][0]["status"] == "needs_review", f"case 37 {label} needs_review")
+            _check("skip_blocked_by_needs_review:phase_1" in r37["warnings"], f"case 37 {label} blocks skip")
+
+        dev37e, art37e, game37e = base / "c37_empty_dev", base / "c37_empty_art", base / "c37_empty_game"
+        _seed_phase1(dev37e, art37e, game37e, title)
+        _write_json(dev37e / f"tooling/config/{title}_source_lock.json", {"entries": []})
+        r37e = inspect_project(dev37e, title, art37e, game37e)
+        _check(r37e["phase_states"][0]["status"] == "in_progress", "case 37 empty entries stays in_progress")
+        _check("source_lock_entries_empty" in r37e["phase_states"][0]["notes"], "case 37 empty note present")
+        _write_text(
+            dev37e / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "## Phase Progress (1~8)",
+                    "| Phase | 이름 | 대응 Stage | 상태 | 근거 | Exit Gate |",
+                    "| --- | --- | --- | --- | --- | --- |",
+                    "| 1 | ws | pre | skipped | | |",
+                ]
+            )
+            + "\n",
+        )
+        r37es = inspect_project(dev37e, title, art37e, game37e)
+        _check(r37es["phase_states"][0]["status"] == "skipped", "case 37 empty entries permits agreed skip")
+
+        dev37u, art37u, game37u = base / "c37_unv_dev", base / "c37_unv_art", base / "c37_unv_game"
+        _seed_phase1(dev37u, art37u, game37u, title)
+        _write_json(
+            dev37u / f"tooling/config/{title}_source_lock.json",
+            {"entries": [{"root_kind": "game", "rel_path": "Game.exe", "sha256": "a" * 64, "size": 1024, "baseline": "unverified"}]},
+        )
+        r37u = inspect_project(dev37u, title, art37u, game37u)
+        _check(r37u["phase_states"][0]["status"] == "done", "case 37 unverified baseline completes phase 1 with advisory")
+        _check("source_lock_baseline_unverified" in r37u["advisory_warnings"], "case 37 unverified advisory emitted")
 
     print("SELFTEST_OK")
     return 0

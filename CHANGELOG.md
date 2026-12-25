@@ -5,6 +5,22 @@
 - 버전 표기와 플러그인 매니페스트·Git 태그는 모두 SemVer 3자리(`<major>.<minor>.<patch>`, 예: `0.3.0`)로 통일합니다.
 - 호환 변경·문서/정책 보강은 `<patch>`, 기능/구조 개편은 `<minor>`, 장기 안정화 승격은 `1.0.0`을 올립니다.
 
+## 0.4.3 - 2026-12-26
+
+증거 승격 방어, 스캐너 엔진 확정 기준·부분 검사 부재 근거 억제·경로 정제, `source_lock` 구조 검증을 강화하고 사용 기대치 문구를 보강했습니다.
+
+- **증거 승격 방어 (`skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py`)**:
+  - `profile_verified_budget` 승격 시 trace가 존재하면 `proof_layers.runtime_memory == "success"`를 필수로 요구해 `pending`/누락 상태의 대체 근거 우회를 차단했습니다. 독립 `runtime_budget_evidence`는 trace 부재 시 주입된 `dev`/`artifact`/`game`의 비공란 실재 파일(JSON이면 오류 없음·타이틀 일치 확인)만 선언적 근거로 인정합니다.
+  - `prepared-promotion-plan.json`의 해시 필드(`sha256`/`plan_sha256`, 64-hex 대소문자 허용)와 구조 엔트리(`entries`/`files`/`inputs`/`outputs`) 전체 유효성을 검사하고, `human_reviewed: true`와 `preflight` `target.title` 일치를 Phase 5 완료 조건에 포함했습니다(실제 파일 재해시는 로컬 CLI 책임).
+  - `source_lock` 전용 스키마 검증(`entries` 필수, 원소 필드·64-hex·0 이상 정수 `size`·중복 금지)을 추가해 비정상 JSON은 `needs_review`, 빈 `entries: []`는 `in_progress`(합의 `skipped` 허용), `baseline="unverified"`는 `done`+`source_lock_baseline_unverified` 주의 경고로 분리했습니다.
+- **스캐너 신뢰도·경로 계약 (`skills/game-engine-structure-scan/scripts/scan_game_structure.py`)**:
+  - PE 확장자 파일명 약한 증거는 헤더 `MZ`/`ZM` 매직 확인 시에만 인정하고, `globalgamemanagers` 매칭을 정확 경계로 좁혔으며, 엔진 `confirmed` 기준을 `strong_magic_count >= 1 AND unique_file_count >= 2`로 제한했습니다(매직 없는 레트로 엔진은 `known_engine`/`strong_hypothesis`로 OSS 분기 유지).
+  - `small_unknown_peek_skipped > 0`이면 `coverage.signature_peek_complete = false`와 `WARN_SCAN_PARTIAL_PEEK` 경고를 남기고 전체 부재 `negative_evidence` 3종을 억제했습니다(`managed_dlls_skipped_by_limit`/`malformed_pe_count` 시 엔진·패킹 부재 억제 포함).
+  - 세그먼트 단위 `sanitize_name_segment()`를 도입해 `\`, `:`, `/`, 제어문자, 비정상 UTF-8 surrogate를 표시용 `_xHH_`/`_uHHHH_`로 치환(정상 한글 보존, `ERR_SCAN_ESCAPED_NAME`)하고 확장자 키도 정제된 이름에서 추출하도록 고쳤습니다.
+- **문서·메타데이터 정비**:
+  - `README.md`에 기존 자산 재사용 및 프로젝트별 도구 수정·확장 전제와 동봉 스크립트 자동화 범위를 명시했습니다.
+  - `report-contracts.md`, `workbook-and-promotion.md`, `workspace-and-path-contract.md`, `engine-triage-and-profile.md`, `game-engine-structure-scan/SKILL.md`, 매니페스트 3종, `scripts/validate_skill_repo.py`(`EXPECTED_VERSION="0.4.3"`)를 동기화했습니다.
+
 ## 0.4.2 - 2026-12-26
 
 상태 점검기의 수동 기성 엔진 확정 분기, GFM 마크다운 검증기 경계 조건, 스키마·리서치 계약 문서를 정합화했습니다.

@@ -87,7 +87,8 @@
   2. 알려진 순정 해시 또는 플랫폼 무결성 매니페스트와 비교해 순정 여부를 판정한다. 확인할 수 없으면 `baseline=unverified`로 기록하고, 패치 오염 가능성이 있는 파일은 순정으로 봉인하지 않는다.
   3. 과거 패치 잔여 파일이 발견되면 덮어쓰거나 삭제하지 않는다. `evidence-and-safety-gates.md` 명시 동의 후 `<backup_root>/<title>/`로 무손실 격리하고 `MANIFEST.json`을 남긴다.
   4. 순정 판정이 끝난 뒤에만 `<game_root>/_originals/manifest.json`과 게임 폴더 통째 삭제에 대비한 외부 `<backup_root>/<title>/originals/`에 봉인 백업을 저장한다.
-- **`source_lock` 최소 계약**: `tooling/config/<title>_source_lock.json`에 승인된 빌드 입력 원본별 `(root_kind, rel_path, sha256, size, baseline)`을 고정한다. 과거 팬 패치나 legacy 오버레이 스테이징 파일이 빌드 입력으로 섞이는 것을 막으며, 게임 공식 업데이트나 순정 재검증 시에만 갱신한다.
+- **`source_lock` 최소 계약**: `tooling/config/<title>_source_lock.json`은 `{"entries": [{"root_kind", "rel_path", "sha256", "size", "baseline"}]}` 구조를 사용한다(`sha256`은 64-hex, `size`는 0 이상의 정수, `(root_kind, rel_path)` 중복 금지). 과거 팬 패치나 legacy 오버레이 스테이징 파일이 빌드 입력으로 섞이는 것을 막으며, 게임 공식 업데이트나 순정 재검증 시에만 갱신한다.
+  - 상태 점검기(`inspect_patch_state.py`)는 구조·형식만 검증한다(`entries` 누락·비정상 필드·중복 -> `needs_review`, 빈 `entries: []` -> `in_progress` 및 합의 `skipped` 허용, `baseline="unverified"` 포함 -> 조건 충족 시 `done` + `source_lock_baseline_unverified` 주의 경고). 실제 디스크 원본 해시 재대조와 `_originals/manifest.json` 스키마 검증은 프로젝트 로컬 CLI 책임이다.
 - **초기 read-only 탐색 예외**: `<game_root>` 쓰기 동의 없이 구조 스캔과 분석부터 시작할 때도 `tooling/config/<title>_source_lock.json`의 최소 계약 필드(`root_kind`, `rel_path`, `sha256`, `size`, `baseline`)를 유지하며 순정 미확인 입력은 `baseline=unverified`로 기록한다. 알려진 `--game-root`를 상태 점검기에 전달하고 `<title>_guide_state.md`에 Phase 1 합의 `skipped`와 순정 봉인 미완료를 남기며, `*_readiness_report.json` 작성과 순정 봉인·Phase 1 재검증은 Phase 5 완료 및 Phase 6 합류 전에 마친다.
 
 ## 하네스 컨텍스트 예산 및 스킬 배치
