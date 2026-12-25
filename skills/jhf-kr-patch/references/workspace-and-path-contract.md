@@ -14,6 +14,7 @@
 - 디스크에 저장하는 모든 경로(`build_plan.json`, `_originals/manifest.json`, `prepared-promotion-plan.json`, 리포트 JSON, 상태 노트)는 `root_kind`와 검증된 `rel_path`로만 기록한다.
 - **`rel_path` 루트 이탈 차단 규격**: 구분자는 `/`만 허용한다. 빈 세그먼트, `.`, `..`, 선행 `/`, `:`, 역슬래시(`\`), NUL 문자를 거부한다.
   - 논리 루트와 결합해 심볼릭 링크를 해석한 실제 경로가 해당 루트 하위인지 확인하고, 위반 시 `ERR_PATH_ESCAPE`로 fail-closed 중단한다.
+  - 구조 스캐너 리포트의 `rel_path`는 특수 파일명(`\`, `:`, 제어문자, 비정상 UTF-8 surrogate)을 세그먼트 단위로 `_xHH_`/`_uHHHH_` 치환한 표시용 결정적 표기(`ERR_SCAN_ESCAPED_NAME`/`ERR_SCAN_NON_UTF8_NAME`)이며, 실제 파일 경로로 재해석하지 않는다.
 - **비추적 로컬 설정 보호**: `.jhf-kr-patch/config.json`이나 `patch.config.json`에 로컬 루트 값을 기록하기 전에 `git check-ignore -q` 통과를 확인한다. 저장소에는 값이 빈 `.example` 파일만 커밋한다.
 - 빌드, 스테이징, 패키징 단계에서 산출물 내 호스트 절대경로 유입 `0`건 검사를 자동 게이트로 강제한다.
 - **탐색 전용 junction/symlink 금지**: 편의용 junction/symlink(예: 여러 루트를 묶은 탐색용 링크 폴더)는 스캔 루트, Git 루트, 작업 `cwd`, 재귀 복사 및 삭제 소스, 증명 경로로 사용하지 않는다.

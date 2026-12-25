@@ -34,17 +34,17 @@
 동봉 스캐너(`<skill_dir>/scripts/scan_game_structure.py`, `<skill_dir>`=`game-engine-structure-scan`)는 30종 기성·레트로 엔진과 5종 미들웨어 증거를 아래 두 갈래로 분리 집계한다.
 
 - `strong_magic`: 고유 바이너리 매직.
-- `weak_path`: 0바이트를 제외한 파일명, 확장자, 디렉터리 신호.
+- `weak_path`: 0바이트를 제외한 파일명, 확장자, 디렉터리 신호(PE 확장자 실행파일명 신호는 헤더 `MZ`/`ZM` 매직 확인 필수).
 
 `.utoc`/`.ucas` 쌍과 동일 파일의 다중 `kind`는 `unique_file_count`로 중복 제거해 `engine_class`와 `confidence`를 산정한다.
 
 판정 기준:
-- `known_engine` / `confirmed`: (`strong_magic_count >= 1` AND `unique_file_count >= 2`) 또는 (`unique_file_count >= 3` AND `evidence_count >= 3`)
-- `known_engine` / `strong_hypothesis`: `strong_magic_count >= 1` 또는 `unique_file_count >= 2`
+- `known_engine` / `confirmed`: `strong_magic_count >= 1` AND `unique_file_count >= 2`
+- `known_engine` / `strong_hypothesis`: `strong_magic_count >= 1` 또는 `unique_file_count >= 2` (매직 없는 레트로 엔진 포함, OSS 우선 분기 유지)
 - `unknown` / `weak_hypothesis`: `weak_path` 1건뿐이거나 최상위 2개 엔진이 강도와 파일 수 동점(`ERR_SCAN_MIXED_ENGINE_SIGNALS`)
 - `unknown` / `weak_hypothesis` (패킹 선행): 기성 엔진 시그니처가 0건이고 컨테이너와 레거시 실행파일 없이 패킹 신호만 감지된 경우
 - `custom_engine` / `weak_hypothesis`: 기성 엔진 시그니처가 0건이고 PE, 레거시 실행파일, 컨테이너 중 하나 이상이 존재할 때(위 패킹 선행 `unknown` 판정이 우선하며, 시그니처 부재만으로 `strong_hypothesis`를 부여하지 않는다)
-- 불완전 스캔(`coverage.complete == false` 또는 스캔 0건)이면 `status = "uncertain"`으로 두고 `negative_evidence`를 비운다.
+- 불완전 스캔(`coverage.complete == false` 또는 스캔 0건)이면 `status = "uncertain"`으로 두고 `negative_evidence`를 비운다. `small_unknown_peek_skipped > 0`이면 인벤토리 `coverage.complete`는 유지하되 `coverage.signature_peek_complete = false`와 `WARN_SCAN_PARTIAL_PEEK` 경고를 남기고 전체 부재 `negative_evidence` 3종을 억제한다.
 
 아래 표의 자동 검출과 수동 확인 범위:
 - 바이너리 매직과 파일명/경로 규칙은 스캐너가 자동 검출한다.

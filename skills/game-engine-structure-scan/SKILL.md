@@ -31,7 +31,7 @@ description: >-
    ```
    (`title_id`는 파일명 안전 토큰 `[A-Za-z0-9._-]+`, 최대 64자, 선두 `.`/`-` 및 `..` 금지.)
 3. **결과 해석 및 타깃 identity 분리**: 스캐너 결과를 `../jhf-kr-patch/references/engine-triage-and-profile.md` 시그니처 및 엔트로피 정량 기준표와 대조한다.
-   - `coverage.complete == false`이거나 `status == "uncertain"`이면 부재 결론(`negative_evidence`)을 보류하고 스캔 범위와 오류를 먼저 점검한다.
+   - `coverage.complete == false`, `coverage.signature_peek_complete == false`, 또는 `status == "uncertain"`이면 부재 결론(`negative_evidence`)을 보류하고 스캔 범위와 오류를 먼저 점검한다. 리포트 `rel_path`의 `_xHH_`/`_uHHHH_` 치환은 표시용 표기다.
    - `target.runtime_target`은 자동 확정하지 않는다. `runtime_target_candidates`를 근거와 함께 검증해 확정하고, 언팩본이나 대체 실행파일은 `static_reference`로 분리한다.
    - DRM과 프로텍터는 `protector_signals`로 분리 취급한다.
    - 미식별 컨테이너는 `container_candidates`, `unknown_extension_groups`, `unmapped_known_formats`, `extension_summary`, `ghidra_seed_hints`로 확인한다.

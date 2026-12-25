@@ -1194,6 +1194,7 @@ def inspect_project(
         "present": scan_res["exists"] and scan_res["obj"] is not None,
         "status": None,
         "coverage_complete": None,
+        "signature_peek_complete": None,
         "engine_class": None,
         "confidence": None,
         "recommended_next_step": None,
@@ -1211,6 +1212,7 @@ def inspect_project(
             p2_missing.append(f"artifact:{scan_rel}")
         cov = scan_obj.get("coverage") if isinstance(scan_obj.get("coverage"), dict) else {}
         cov_complete = cov.get("complete")
+        cov_sig_peek = cov.get("signature_peek_complete")
         cov_is_true = isinstance(cov_complete, bool) and cov_complete is True
         oss_list = scan_obj.get("oss_unpack_candidates")
         prot_list = scan_obj.get("protector_signals")
@@ -1240,6 +1242,7 @@ def inspect_project(
             {
                 "status": safe_status,
                 "coverage_complete": cov_complete if isinstance(cov_complete, bool) else None,
+                "signature_peek_complete": cov_sig_peek if isinstance(cov_sig_peek, bool) else None,
                 "engine_class": safe_engine,
                 "confidence": safe_conf,
                 "recommended_next_step": safe_next,

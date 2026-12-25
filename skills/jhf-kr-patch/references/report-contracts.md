@@ -82,11 +82,13 @@
 ### 자동 생성 필드
 
 - `scan_root`: `{"root_kind": "game", "scope": "root"}`. 루트 자체를 `.` 경로로 적지 않으므로 `inputs`는 `[]`다.
-- `coverage`: `complete`, `truncated_by_max_files`, `read_errors`, `dir_errors`, `pe_skipped_by_limit`, `managed_dlls_skipped_by_limit`, `legacy_skipped_by_limit`, `small_unknown_peek_skipped`, `malformed_pe_count`, `containers_total`, `containers_truncated`, `probed_containers`.
+- `coverage`: `complete`, `signature_peek_complete`, `truncated_by_max_files`, `read_errors`, `dir_errors`, `pe_skipped_by_limit`, `managed_dlls_skipped_by_limit`, `legacy_skipped_by_limit`, `small_unknown_peek_skipped`, `malformed_pe_count`, `containers_total`, `containers_truncated`, `probed_containers`.
+  - `signature_peek_complete`는 기본 검사 범위에서 상한이나 오류로 건너뛴 파일이 없을 때만 `true`다(기본 제외 확장자 본문까지 검사했다는 뜻은 아님).
   - `managed_dlls_skipped_by_limit`는 `.exe`, 네이티브 DLL, `Assembly-CSharp` 우선 파싱 후 상한에 밀린 Unity Mono `Managed/` 프레임워크 DLL 수다. 이 값 단독으로는 `complete`를 깨지 않는다.
-  - 단, `managed_dlls_skipped_by_limit > 0`, `malformed_pe_count > 0`, 또는 `PE32+` 예외 테이블(`.pdata`/`.xpdata`)·Unity 플러그인 경로(`_data/plugins/`) `lib_burst_generated.dll` 휴리스틱 예외가 1건 이상 적용된 경우에는 `no_pe_packing_signal_detected`를 억제한다.
+  - 단, `small_unknown_peek_skipped > 0`이면 `WARN_SCAN_PARTIAL_PEEK`와 함께 부재 근거 3종(`no_known_engine_signature_matched`, `no_pe_packing_signal_detected`, `no_known_middleware_signature_matched`)을 모두 억제하고, `managed_dlls_skipped_by_limit > 0` 또는 `malformed_pe_count > 0`이면 엔진·패킹 부재 근거를, `PE32+` 예외 테이블(`.pdata`/`.xpdata`)·Unity 플러그인 경로(`_data/plugins/`) `lib_burst_generated.dll` 휴리스틱 예외 발동 시에는 `no_pe_packing_signal_detected`를 억제한다.
   - `small_unknown_peek_skipped`는 소형 미지 확장자 헤더 상한으로 건너뛴 개수를 투명하게 기록한다.
   - 그 외 불완전(`complete == false`)이거나 `files_scanned == 0`이면 `status = "uncertain"`, `proof_layers.extraction = "uncertain"`, `stop_line = "extraction_pending"`, `negative_evidence = []`로 전환한다.
+  - 스캐너 출력 `rel_path`와 확장자 키는 POSIX 금지 문자(`\`, `:`, 제어문자) 및 surrogate를 `_xHH_`/`_uHHHH_` 형태로 결정적 치환한 표시용 표기다(원본 물리 경로로 역해석하지 않음, 경고 `ERR_SCAN_ESCAPED_NAME`/`ERR_SCAN_NON_UTF8_NAME`).
 - 핵심 분류 및 자산 필드: `engine_class`, `confidence`, `engine_candidates`, `middleware_signals`, `pe_binaries`, `legacy_executables`, `packing_signals`, `container_candidates`, `unknown_extension_groups`, `font_candidates`, `script_candidates`, `extension_summary`, `negative_evidence`.
 - `runtime_target_candidates`: 점수 상위 5건(`root_kind`, `rel_path`, `kind`, `score`, `reasons`). 스캐너는 `target.runtime_target`을 항상 `""`로 두며 자동 확정하지 않는다.
 - `protector_signals`: DRM과 프로텍터 감지 결과(`protector`, `target_rel_paths`, `analysis_tool`, `drm_bypass_forbidden: true`). `oss_unpack_candidates`와 완전히 분리된다.

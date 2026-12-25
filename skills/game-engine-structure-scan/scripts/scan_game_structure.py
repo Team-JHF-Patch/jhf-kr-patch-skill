@@ -522,20 +522,43 @@ def write_report_atomic(out_path: Path, payload: str, game_root_resolved: Path) 
                 pass
 
 
-def sanitize_rel_path(raw_rel: str) -> tuple[str, bool]:
-    """Ensure serialized relative paths remain valid UTF-8 POSIX strings without backslashes."""
-    try:
-        raw_rel.encode("utf-8", errors="strict")
-        return raw_rel, False
-    except UnicodeEncodeError:
-        raw_bytes = raw_rel.encode("utf-8", errors="surrogateescape")
-        parts: list[str] = []
-        for b in raw_bytes:
-            if 0x20 <= b < 0x7F and b != 0x5C:
-                parts.append(chr(b))
-            else:
+def sanitize_name_segment(segment: str) -> tuple[str, bool, bool]:
+    """Escape POSIX-disallowed characters and surrogates per segment while preserving valid Unicode."""
+    parts: list[str] = []
+    had_surrogate = False
+    had_escaped = False
+    for ch in segment:
+        code = ord(ch)
+        if 0xDC80 <= code <= 0xDCFF:
+            for b in ch.encode("utf-8", errors="surrogateescape"):
                 parts.append(f"_x{b:02x}_")
-        return "".join(parts), True
+            had_surrogate = True
+        elif 0xD800 <= code <= 0xDFFF:
+            parts.append(f"_u{code:04x}_")
+            had_surrogate = True
+        elif ch in ("\\", ":", "/") or code < 0x20 or code == 0x7F:
+            parts.append(f"_x{code:02x}_")
+            had_escaped = True
+        else:
+            parts.append(ch)
+    return "".join(parts), had_surrogate, had_escaped
+
+
+def sanitize_rel_path(raw_rel: str) -> tuple[str, bool]:
+    """Ensure serialized relative paths remain valid UTF-8 POSIX strings without backslashes or colons."""
+    out_parts: list[str] = []
+    changed = False
+    for seg in raw_rel.split("/"):
+        if seg in ("", ".", ".."):
+            if seg:
+                out_parts.append("_seg_dot_" if seg == "." else "_seg_dotdot_")
+                changed = True
+            continue
+        clean_seg, seg_surr, seg_esc = sanitize_name_segment(seg)
+        out_parts.append(clean_seg)
+        if seg_surr or seg_esc:
+            changed = True
+    return "/".join(out_parts), changed
 
 
 def rva_to_offset(rva: int, sections: list[dict[str, Any]]) -> int | None:
@@ -1318,16 +1341,18 @@ def evaluate_signals(
     name = rl.rsplit("/", 1)[-1]
     ext = Path(name).suffix
     non_empty = file_size > 0
+    is_pe_ext = ext in PE_EXTENSIONS
+    has_mz_magic = head[:2] in (b"MZ", b"ZM")
 
     def add_weak(owner: str, kind: str) -> None:
-        if non_empty:
+        if non_empty and (not is_pe_ext or has_mz_magic):
             add_evidence(engine_ev, owner, kind, rel_path, strength="weak_path")
 
     def add_strong(owner: str, kind: str) -> None:
         add_evidence(engine_ev, owner, kind, rel_path, strength="strong_magic")
 
     def add_mw(owner: str, kind: str, strength: str = "weak_path") -> None:
-        if strength == "strong_magic" or non_empty:
+        if strength == "strong_magic" or (non_empty and (not is_pe_ext or has_mz_magic)):
             add_evidence(mw_ev, owner, kind, rel_path, strength=strength)
 
     # Unity
@@ -1337,7 +1362,7 @@ def evaluate_signals(
         add_weak("unity", "il2cpp_runtime")
     elif name in {"mono-2.0-bdwgc.dll", "mono.dll"}:
         add_weak("unity", "mono_runtime")
-    elif rl.endswith("_data/globalgamemanagers") or "_data/globalgamemanagers" in rl:
+    elif rl.endswith("_data/globalgamemanagers") or rl.endswith("_data/globalgamemanagers.assets"):
         add_weak("unity", "globalgamemanagers")
     elif rl.endswith("_data/managed/assembly-csharp.dll"):
         add_weak("unity", "managed_assembly")
@@ -2095,9 +2120,7 @@ def classify_engine(
             ):
                 mixed_tie = True
                 return "unknown", "weak_hypothesis", candidates, mixed_tie
-        if (top["strong_magic_count"] >= 1 and top["unique_file_count"] >= 2) or (
-            top["unique_file_count"] >= 3 and top["evidence_count"] >= 3
-        ):
+        if top["strong_magic_count"] >= 1 and top["unique_file_count"] >= 2:
             return "known_engine", "confirmed", candidates, mixed_tie
         if top["strong_magic_count"] >= 1 or top["unique_file_count"] >= 2:
             return "known_engine", "strong_hypothesis", candidates, mixed_tie
@@ -2175,6 +2198,7 @@ def scan_game_root(
     heuristic_packing_exemptions = 0
     truncated = False
     surrogate_warned = False
+    escaped_name_warned = False
     visited_dirs: set[Path] = set()
 
     # Pass 1: fast scandir traversal with smart header reads and deferred PE/legacy parsing.
@@ -2216,7 +2240,16 @@ def scan_game_root(
                 continue
 
             epath = Path(entry.path)
-            raw_rel = f"{cur_rel_prefix}/{entry.name}" if cur_rel_prefix else entry.name
+            safe_name, seg_surr, seg_esc = sanitize_name_segment(entry.name)
+            if seg_surr and not surrogate_warned:
+                warnings.append("ERR_SCAN_NON_UTF8_NAME: one or more filenames contained invalid UTF-8 bytes")
+                surrogate_warned = True
+            if seg_esc and not escaped_name_warned:
+                warnings.append(
+                    "ERR_SCAN_ESCAPED_NAME: one or more filenames contained POSIX-disallowed characters and were escaped for display"
+                )
+                escaped_name_warned = True
+            rel_path = f"{cur_rel_prefix}/{safe_name}" if cur_rel_prefix else safe_name
             if stat.S_ISDIR(st.st_mode):
                 if not is_safe_inside(epath, root_resolved):
                     skipped_symlinks += 1
@@ -2229,7 +2262,7 @@ def scan_game_root(
                 if d_resolved in visited_dirs:
                     skipped_symlinks += 1
                     continue
-                child_dirs.append((epath, raw_rel))
+                child_dirs.append((epath, rel_path))
                 continue
 
             if not stat.S_ISREG(st.st_mode):
@@ -2241,12 +2274,7 @@ def scan_game_root(
                 break
             file_count += 1
 
-            rel_path, had_surrogate = sanitize_rel_path(raw_rel)
-            if had_surrogate and not surrogate_warned:
-                warnings.append("ERR_SCAN_NON_UTF8_NAME: one or more filenames contained invalid UTF-8 bytes")
-                surrogate_warned = True
-
-            name_lower = entry.name.lower()
+            name_lower = safe_name.lower()
             dot_idx = name_lower.rfind(".")
             ext = name_lower[dot_idx:] if dot_idx > 0 else "<no_ext>"
             ext_counter[ext] += 1
@@ -2503,14 +2531,16 @@ def scan_game_root(
     )
 
     containers_truncated = max(0, len(raw_containers) - len(container_candidates))
+    cov_complete = (
+        not truncated
+        and read_errors == 0
+        and dir_errors == 0
+        and pe_skipped_by_limit == 0
+        and legacy_skipped_by_limit == 0
+    )
     coverage = {
-        "complete": (
-            not truncated
-            and read_errors == 0
-            and dir_errors == 0
-            and pe_skipped_by_limit == 0
-            and legacy_skipped_by_limit == 0
-        ),
+        "complete": cov_complete,
+        "signature_peek_complete": cov_complete and small_unknown_peek_skipped == 0,
         "truncated_by_max_files": truncated,
         "read_errors": read_errors,
         "dir_errors": dir_errors,
@@ -2543,16 +2573,26 @@ def scan_game_root(
 
     negative_evidence: list[str] = []
     if scan_complete:
-        if not engine_candidates:
+        if small_unknown_peek_skipped > 0:
+            warnings.append(
+                f"WARN_SCAN_PARTIAL_PEEK: small_unknown_peek_skipped={small_unknown_peek_skipped}; negative evidence suppressed"
+            )
+        if (
+            not engine_candidates
+            and small_unknown_peek_skipped == 0
+            and managed_dlls_skipped_by_limit == 0
+            and malformed_pe_count == 0
+        ):
             negative_evidence.append("no_known_engine_signature_matched")
         if (
             not packing_signals
+            and small_unknown_peek_skipped == 0
             and managed_dlls_skipped_by_limit == 0
             and malformed_pe_count == 0
             and heuristic_packing_exemptions == 0
         ):
             negative_evidence.append("no_pe_packing_signal_detected")
-        if not mw_signals:
+        if not mw_signals and small_unknown_peek_skipped == 0:
             negative_evidence.append("no_known_middleware_signature_matched")
         status = "success"
         extraction_layer = "success"
@@ -2841,10 +2881,24 @@ def run_self_test() -> int:
             check(rep["engine_candidates"][0]["engine"] == eng_name, f"{eng_name}: wrong winner {rep['engine_candidates']}")
             check(rep["recommended_next_step"] == "oss_first_unpack_known_engine", f"{eng_name}: wrong next step")
             check(rep["status"] == "success" and rep["coverage"]["complete"] is True, f"{eng_name}: incomplete")
-            if eng_name in {"unity", "rpgmaker_mv_mz", "infinity_engine", "ags", "alicesoft_system", "kirikiri", "gamebryo_creation", "catsystem2"}:
+            if eng_name in {"infinity_engine", "ags", "alicesoft_system", "kirikiri", "gamebryo_creation", "catsystem2"}:
                 check(rep["confidence"] == "confirmed", f"{eng_name}: expected confirmed, got {rep['confidence']}")
-            if eng_name in {"godot", "gamemaker", "artemis", "qlie", "yuris", "majiro"}:
+            if eng_name in {"unity", "rpgmaker_mv_mz", "godot", "gamemaker", "artemis", "qlie", "yuris", "majiro"}:
                 check(rep["confidence"] == "strong_hypothesis", f"{eng_name}: expected strong_hypothesis, got {rep['confidence']}")
+
+        umag_dir = base / "unity_magic_confirmed"
+        write_engine_fixture(
+            umag_dir,
+            {
+                "UnityPlayer.dll": pe_stub,
+                "Foo_Data/globalgamemanagers": b"UnityFS\x00" + b"\x00" * 24,
+            },
+        )
+        umag_rep = scan_game_root(umag_dir, "umag_test", 1000, 8)
+        check(
+            umag_rep["engine_class"] == "known_engine" and umag_rep["confidence"] == "confirmed",
+            f"unity with magic should confirm: {umag_rep['confidence']}",
+        )
 
         # 2. Verify updated OSS tool mappings (rvpacker-txt-rs and JPEXS).
         rm_rep = scan_game_root(base / "eng_rpgmaker_mv_mz", "rm_oss", 1000, 8)
@@ -3051,7 +3105,7 @@ def run_self_test() -> int:
         check(s_probe["layout_hint"] == "plain_body_plus_high_entropy_tail", f"bad tail label: {s_probe}")
         check(s_probe["index_hints"]["ascii_filename_hits"] == 1, f"duplicated ascii hits: {s_probe}")
 
-        # 14. queue4.dll not falsely classified as Unreal; 0-byte dummies do not confirm engine.
+        # 14. queue4.dll not falsely classified as Unreal; 0-byte or fake-text DLL dummies do not confirm engine.
         fp_dir = base / "false_pos"
         fp_dir.mkdir(parents=True)
         (fp_dir / "queue4.dll").write_bytes(pe_stub)
@@ -3060,6 +3114,20 @@ def run_self_test() -> int:
         (fp_dir / "RPG_RT.lmt").write_bytes(b"")
         fp_rep = scan_game_root(fp_dir, "fp_test", 1000, 8)
         check(fp_rep["engine_class"] == "custom_engine", f"false engine hit: {fp_rep['engine_candidates']}")
+
+        fake_u = base / "fake_unity"
+        (fake_u / "Foo_Data").mkdir(parents=True)
+        (fake_u / "UnityPlayer.dll").write_bytes(b"not a dll")
+        (fake_u / "GameAssembly.dll").write_bytes(b"not a dll")
+        (fake_u / "Foo_Data" / "globalgamemanagers").write_bytes(b"not a manager")
+        (fake_u / "Foo_Data" / "globalgamemanagers.bak").write_bytes(b"backup copy")
+        fake_u_rep = scan_game_root(fake_u, "fake_u_test", 1000, 8)
+        check(
+            fake_u_rep["engine_class"] == "unknown" and fake_u_rep["confidence"] == "weak_hypothesis",
+            f"fake unity falsely promoted: {fake_u_rep['engine_class']} {fake_u_rep['confidence']}",
+        )
+        u_ev = [e for e in fake_u_rep["engine_candidates"] if e["engine"] == "unity"]
+        check(u_ev and u_ev[0]["unique_file_count"] == 1, f"fake DLLs or .bak counted as unity evidence: {u_ev}")
 
         # 15. Unity Mono Managed/ DLL flood must not starve main EXE or force uncertain status.
         mono_dir = base / "unity_mono_flood"
@@ -3153,13 +3221,19 @@ def run_self_test() -> int:
         u16_rep = scan_game_root(u16_dir, "u16_test", 1000, 8)
         check(not any(c["rel_path"] == "ReadMe" for c in u16_rep["container_candidates"]), "UTF-16LE prose promoted")
 
-        # 23. Small unknown-extension peek cap is recorded transparently without failing the scan.
+        # 23. Small unknown-extension peek cap marks signature_peek_complete=false and suppresses negative evidence.
         pk_dir = base / "peek_cap"
         (pk_dir / "sub" / "deep").mkdir(parents=True)
-        for i in range(260):
+        for i in range(258):
             (pk_dir / "sub" / "deep" / f"f{i:03d}.foo").write_bytes(b"X" * 32)
+        (pk_dir / "sub" / "deep" / "f258.foo").write_bytes(build_synthetic_pe(b"UPX0", b"U" * 64))
+        (pk_dir / "sub" / "deep" / "f259.foo").write_bytes(b"UnityFS\x00" + b"\x00" * 24)
         pk_rep = scan_game_root(pk_dir, "pk_test", 1000, 8)
         check(pk_rep["coverage"]["small_unknown_peek_skipped"] > 0, "peek skip not recorded")
+        check(pk_rep["coverage"]["complete"] is True, "peek cap keeps inventory complete=true")
+        check(pk_rep["coverage"]["signature_peek_complete"] is False, "peek cap marks signature_peek_complete=false")
+        check(pk_rep["negative_evidence"] == [], f"partial peek leaked negative evidence: {pk_rep['negative_evidence']}")
+        check(any(w.startswith("WARN_SCAN_PARTIAL_PEEK:") for w in pk_rep["warnings"]), "partial peek warning missing")
         check(pk_rep["status"] == "success", "peek cap should not fail complete scan")
 
         # 24. Non-framework DLL in Managed/ counts as pe_skipped_by_limit, not managed framework skip.
@@ -3173,6 +3247,7 @@ def run_self_test() -> int:
         mn_rep = scan_game_root(mn_dir, "mn_test", 1000, 8)
         check(mn_rep["coverage"]["managed_dlls_skipped_by_limit"] > 0, "framework managed skip missing")
         check("no_pe_packing_signal_detected" not in mn_rep["negative_evidence"], "false no-packing claim with skipped managed DLLs")
+        check("no_known_engine_signature_matched" not in mn_rep["negative_evidence"], "false no-engine claim with skipped managed DLLs")
 
         # 25. Incomplete truncated scan always recommends narrow_rescan_once_then_static_first.
         tr_dir = base / "truncated_next"
@@ -3248,6 +3323,30 @@ def run_self_test() -> int:
         (bp_dir / "A_Data" / "Plugins" / "x86_64" / "lib_burst_generated.dll").write_bytes(build_synthetic_pe(b".vmp0", b"V" * 64))
         bp_rep = scan_game_root(bp_dir, "bp_test", 1000, 8)
         check(any(ps["protector"] == "VMProtect" for ps in bp_rep["protector_signals"]), "protector on burst dll missed")
+
+        # 28. Segment sanitization escapes POSIX-disallowed chars and surrogates while preserving valid Hangul.
+        s_bs, surr_bs, esc_bs = sanitize_name_segment("weird\\name.dat")
+        check(s_bs == "weird_x5c_name.dat" and not surr_bs and esc_bs, f"backslash escape failed: {s_bs}")
+        s_col, surr_col, esc_col = sanitize_name_segment("colon:name.dat")
+        check(s_col == "colon_x3a_name.dat" and not surr_col and esc_col, f"colon escape failed: {s_col}")
+        s_ctl, surr_ctl, esc_ctl = sanitize_name_segment("ctrl\x01.dat")
+        check(s_ctl == "ctrl_x01_.dat" and not surr_ctl and esc_ctl, f"ctrl escape failed: {s_ctl}")
+        s_han, surr_han, esc_han = sanitize_name_segment("한글\udcff.dat")
+        check(s_han == "한글_xff_.dat" and surr_han and not esc_han, f"hangul+surrogate failed: {s_han}")
+        s_lone, surr_lone, _ = sanitize_name_segment("lone\ud800.dat")
+        check(s_lone == "lone_ud800_.dat" and surr_lone, f"lone surrogate failed: {s_lone}")
+        s_ext, surr_ext, _ = sanitize_name_segment("x.d\udcff")
+        json.dumps({"ext": s_ext.lower()}).encode("utf-8")
+        check(surr_ext and s_ext == "x.d_xff_", f"surrogate ext failed: {s_ext}")
+        rp_dot, rp_dot_chg = sanitize_rel_path("../a\\b")
+        check(rp_dot == "_seg_dotdot_/a_x5c_b" and rp_dot_chg, f"sanitize_rel_path failed: {rp_dot}")
+        if os.name == "posix":
+            px_dir = base / "posix_special"
+            px_dir.mkdir(parents=True)
+            (px_dir / "weird\\name.dat").write_bytes(b"Z" * 32)
+            px_rep = scan_game_root(px_dir, "px_test", 1000, 8)
+            check(any(w.startswith("ERR_SCAN_ESCAPED_NAME:") for w in px_rep["warnings"]), "posix escaped warning missing")
+            json.dumps(px_rep, ensure_ascii=False).encode("utf-8")
 
     print("SELFTEST_OK")
     return 0
