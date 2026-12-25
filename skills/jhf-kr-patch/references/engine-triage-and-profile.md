@@ -2,7 +2,7 @@
 
 ## 목적
 
-새 게임이나 후속 타이틀을 열었을 때 초기 신호만으로 엔진·패킹·컨테이너·인코딩 후보를 좁히고, **Data-Before-Code** 원칙과 **시리즈 재사용 경계**를 적용해 `tooling/notes/<title>_profile.md`·`.json`을 생성하는 절차를 정의한다.
+새 게임이나 후속 타이틀을 열었을 때 초기 신호만으로 엔진, 패킹, 컨테이너, 인코딩 후보를 좁힌다. Data-Before-Code 원칙과 시리즈 재사용 경계를 적용해 `tooling/notes/<title>_profile.md`와 `.json`을 생성한다.
 
 ## 초기 판별 트리 (Decision Tree)
 
@@ -31,14 +31,27 @@
 
 ## 기성·레트로 엔진 및 미들웨어 시그니처 매트릭스
 
-동봉 스캐너(`<skill_dir>/scripts/scan_game_structure.py`, 여기서 `<skill_dir>`은 `game-engine-structure-scan` 디렉터리)는 **30종 기성·레트로 엔진 + 5종 미들웨어**의 증거를 `strong_magic`(고유 바이너리 매직)과 `weak_path`(0바이트 제외 파일명·확장자·디렉터리)로 분리 집계하고, `.utoc`/`.ucas` 쌍과 동일 파일 다중 `kind`를 `unique_file_count`로 중복 제거해 `engine_class`/`confidence`를 산정한다.
-- **`known_engine` / `confirmed`**: (`strong_magic_count >= 1` AND `unique_file_count >= 2`) 또는 (`unique_file_count >= 3` AND `evidence_count >= 3`)
-- **`known_engine` / `strong_hypothesis`**: `strong_magic_count >= 1` 또는 `unique_file_count >= 2`
-- **`unknown` / `weak_hypothesis`**: `weak_path` 1건뿐이거나 최상위 2개 엔진이 강도·파일 수 동점(`ERR_SCAN_MIXED_ENGINE_SIGNALS`)
-- **`custom_engine` / `weak_hypothesis`**: 기성 엔진 시그니처 0건이나 PE/레거시 실행파일/컨테이너가 존재할 때(시그니처 부재만으로 `strong_hypothesis` 부여 금지)
+동봉 스캐너(`<skill_dir>/scripts/scan_game_structure.py`, `<skill_dir>`=`game-engine-structure-scan`)는 30종 기성·레트로 엔진과 5종 미들웨어 증거를 아래 두 갈래로 분리 집계한다.
+
+- `strong_magic`: 고유 바이너리 매직.
+- `weak_path`: 0바이트를 제외한 파일명, 확장자, 디렉터리 신호.
+
+`.utoc`/`.ucas` 쌍과 동일 파일의 다중 `kind`는 `unique_file_count`로 중복 제거해 `engine_class`와 `confidence`를 산정한다.
+
+판정 기준:
+- `known_engine` / `confirmed`: (`strong_magic_count >= 1` AND `unique_file_count >= 2`) 또는 (`unique_file_count >= 3` AND `evidence_count >= 3`)
+- `known_engine` / `strong_hypothesis`: `strong_magic_count >= 1` 또는 `unique_file_count >= 2`
+- `unknown` / `weak_hypothesis`: `weak_path` 1건뿐이거나 최상위 2개 엔진이 강도와 파일 수 동점(`ERR_SCAN_MIXED_ENGINE_SIGNALS`)
+- `unknown` / `weak_hypothesis` (패킹 선행): 기성 엔진 시그니처가 0건이고 컨테이너와 레거시 실행파일 없이 패킹 신호만 감지된 경우
+- `custom_engine` / `weak_hypothesis`: 기성 엔진 시그니처가 0건이고 PE, 레거시 실행파일, 컨테이너 중 하나 이상이 존재할 때(위 패킹 선행 `unknown` 판정이 우선하며, 시그니처 부재만으로 `strong_hypothesis`를 부여하지 않는다)
 - 불완전 스캔(`coverage.complete == false` 또는 스캔 0건)이면 `status = "uncertain"`으로 두고 `negative_evidence`를 비운다.
 
-아래 표의 `매직 바이트`·핵심 파일/확장자 신호 중 바이너리 매직과 파일명/경로 규칙이 스캐너 자동 검출 항목이며, 비-바이너리 포맷 표기(`JSON`/`LCF`/`SCI 리소스 맵`/`Scene.pck 헤더` 등)는 파일명·경로 자동 신호 후 수동 포맷 확인 대상이다. `대표 텍스트·자산 위치 힌트` 열은 추출 후 수동 확인 안내다. 확장자 목록 밖이라도 대용량(`>= 1MiB`, `--unknown-container-min-kb` 조정 가능) 비-평문·비-미디어 바이너리와 압축 매직 파일은 자동 샘플링해 `container_candidates`(`source` 5종 정본은 `report-contracts.md` 참조)에 앞 8바이트 hex/ASCII 매직으로 기록하며, OSS 매핑은 40개 표시 절단 전 전체 컨테이너에서 수행한다.
+아래 표의 자동 검출과 수동 확인 범위:
+- 바이너리 매직과 파일명/경로 규칙은 스캐너가 자동 검출한다.
+- 비-바이너리 포맷 표기(`JSON`, `LCF`, `SCI 리소스 맵`, `Scene.pck 헤더` 등)는 파일명/경로 자동 신호 이후 수동으로 확인한다.
+- `대표 텍스트·자산 위치 힌트` 열은 추출 후 수동 확인 안내다.
+- 확장자 목록 밖이라도 대용량(`>= 1MiB`, `--unknown-container-min-kb`로 조정) 비-평문, 비-미디어 바이너리와 압축 매직 파일은 자동 샘플링한다. 앞 8바이트 hex/ASCII 매직을 `container_candidates`(`source` 5종 정본은 `report-contracts.md` 참조)에 기록한다.
+- OSS 매핑은 40개 표시 절단 전 전체 컨테이너에서 수행한다.
 
 ### 1. 모던·범용 엔진 (6종)
 
@@ -131,11 +144,11 @@
 
 데이터 설계·세이브 잔류·입력 오염이 증상을 설명할 수 있는 국소 이상 동작, 한·중 혼재 출력, 예상과 다른 텍스트 노출이 나타났을 때의 기본 1차 진단 순서다.
 
-1. **L0 고정 데이터 디코드 먼저 확인**: 적 속성저항, 스탯, 성장률, 면역 플래그, 스크립트 조건문 등 데이터 설계가 원인인지 먼저 판정한다(예: 고정 데이터의 내재 저항·면역 플래그로 인한 0데미지를 실행 버그로 오인한 사례).
+1. **L0 고정 데이터 디코드 먼저 확인**: 적 속성저항, 스탯, 성장률, 면역 플래그, 스크립트 조건문 등 데이터 설계가 원인인지 먼저 판정한다. 예를 들어 고정 데이터의 내재 저항이나 면역 플래그로 인한 0데미지를 실행 버그로 오인한 사례가 있다.
 2. **세이브 슬롯 잔류(save residue) 분리**: 구 세이브에 저장된 이전 문자열과 fresh 세이브를 분리해 재현한다.
 3. **`source_lock` 순정 해시 대조**: 빌드 입력에 과거 팬 패치나 legacy 오버레이 파일이 섞이지 않았는지 원본 해시와 대조한다.
 
-단, L0 변경·로드가 이미 증명된 UI 미표시나 렌더러 잔상·캐시 문제는 위 항목을 반복하지 않고 확보된 증거층(`surface-and-runtime-ownership.md`, `encoding-and-font-analysis.md`)에서 바로 역추적한다.
+단, L0 변경과 로드가 이미 증명된 UI 미표시, 렌더러 잔상, 캐시 문제는 위 항목을 반복하지 않는다. 확보된 증거층(`surface-and-runtime-ownership.md`, `encoding-and-font-analysis.md`)에서 바로 역추적한다.
 
 ## 시리즈·인접 타이틀 재사용 경계표
 
@@ -156,11 +169,11 @@
 필수 항목:
 - `title_id`, `root_kind`별 상대 경로 규칙, `runtime_target`(스캐너 `runtime_target_candidates` 검증 후 확정), `static_reference`
 - `engine_class`(`known_engine` | `custom_engine` | `unknown`), `confidence`, `coverage`, `negative_evidence`, `recommended_next_step`
-- 스캐너 인계 필드 참조: `oss_unpack_candidates`(1차 OSS 해제 후보), `protector_signals`(분리된 DRM·프로텍터 식별 신호), `unmapped_known_formats`(표준 아카이브·미매핑 패커), `ghidra_seed_hints`(정적 분석 시드·주의점·앵커)
-- 컨테이너·압축·인코딩·폰트·스크립트 후보 매트릭스(`evidence`, `confidence`, `next_test`)
-- `confirmed` / `strong_hypothesis` / `weak_hypothesis` / `unknown` 분리(시리즈 선례는 로컬 증명 전까지 반드시 `strong_hypothesis` 또는 `weak_hypothesis`)
-- 실행 가능한 **다음 단일 검증 명령**과 stale 무효화 조건(원본 해시·게임 버전 변경)
-- 선택 항목 `release_topology` (`single-repo` | `dual-repo`, 온보딩 초안용; 릴리즈 착수 시 정본은 `tooling/agent_context/pipeline.md` 또는 프로젝트 전용 release contract가 우선)
+- 스캐너 인계 필드: `oss_unpack_candidates`(1차 OSS 해제 후보), `protector_signals`(분리된 DRM·프로텍터 식별 신호), `unmapped_known_formats`(표준 아카이브, 미매핑 패커), `ghidra_seed_hints`(정적 분석 시드, 주의점, 앵커)
+- 컨테이너, 압축, 인코딩, 폰트, 스크립트 후보 매트릭스(`evidence`, `confidence`, `next_test`)
+- `confirmed`, `strong_hypothesis`, `weak_hypothesis`, `unknown` 분리. 시리즈 선례는 로컬 증명 전까지 `strong_hypothesis` 또는 `weak_hypothesis`로 둔다.
+- 실행 가능한 다음 단일 검증 명령과 stale 무효화 조건(원본 해시 또는 게임 버전 변경)
+- 선택 항목 `release_topology`(`single-repo` | `dual-repo`, 온보딩 초안용). 릴리즈 착수 시 정본은 `tooling/agent_context/pipeline.md`나 프로젝트 전용 release contract가 우선한다.
 
 ## 지식 승격 및 강등 기준
 

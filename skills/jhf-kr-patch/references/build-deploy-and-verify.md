@@ -2,14 +2,14 @@
 
 ## 목적
 
-승격된 정본 레지스트리에서 Stage 2 봉인 아티팩트를 생성하고, 개발 작업장과 실제 게임 설치 폴더를 오염시키지 않는 **비공개 격리 테스트 배포 readback 4종** 및 **회귀 매트릭스 8축**을 통과시키는 절차를 정의한다.
+승격된 정본 레지스트리에서 Stage 2 봉인 아티팩트를 생성한다. 개발 작업장과 실제 게임 설치 폴더를 오염시키지 않는 비공개 격리 테스트 배포 readback 4종과 회귀 매트릭스 8축 통과 절차를 정의한다.
 
 ## Stage 2 봉인 빌드
 
 - `build`는 승격된 정본 레지스트리만 입력으로 받으며 후보 루트를 직접 소비하지 않는다(`pipeline-architecture.md`).
 - L0~L3 레이어 캐시를 활용하고 전체 재생성 시 `--no-cache`로 우회한다.
-- 산출물은 64자리 해시 `artifact_id`와 `build_id`로 식별하고, **루트 상대 경로**만 기록한 `build_plan.json`과 빌드 당시 Git `HEAD`·dirty 여부를 담은 `source_provenance.json`을 동반 봉인한다.
-- 빌드·스테이징·패키징 산출물 내 호스트 경로 유입 `0`건 검사를 실행한다(`workspace-and-path-contract.md`, 바이너리는 `launcher-and-runtime-hook.md` ASCII/UTF-16LE 스캔 포함).
+- 산출물은 64자리 해시 `artifact_id`와 `build_id`로 식별한다. 루트 상대 경로만 기록한 `build_plan.json`과 빌드 당시 Git `HEAD` 및 dirty 여부를 담은 `source_provenance.json`을 함께 봉인한다.
+- 빌드, 스테이징, 패키징 산출물 내 호스트 경로 유입 `0`건 검사를 실행한다(`workspace-and-path-contract.md`; 바이너리는 `launcher-and-runtime-hook.md` ASCII/UTF-16LE 스캔 포함).
 
 ## 기본 빌드·적용·증명 순서
 
@@ -30,20 +30,22 @@
 필수 결속 입력: `source commit`, 64자리 `artifact_id`, 번들 채널(`candidate` | `dev`), 실제 배포 대상 `<deploy_target>/<title>/<version>`, 검증용 `<artifact_dir>`.
 
 1. 로컬 임시 NTFS 스테이징 폴더(`<temp_root>` 하위)에 게임 순정 사본을 준비하고 런처 `apply`로 봉인 아티팩트를 적용한다(산출물 내 호스트 경로 유입 `0`건 확인).
-2. **버전별 신규 하위 폴더**(`<deploy_target>/<title>/<version>`)에만 복사한다. 기존 버전을 삭제할 수 있는 미러·덮어쓰기 동기화 옵션(예: `/MIR`, `/PURGE`, `--delete`)은 금지하며, 복사 도구의 정상/실패 종료 코드를 구분해 검증한다(예: `robocopy` `0~7` 정상·`>=8` 실패).
-3. **readback 검증 4종**:
+2. 버전별 신규 하위 폴더(`<deploy_target>/<title>/<version>`)에만 복사한다.
+   - 기존 버전을 지울 수 있는 미러나 덮어쓰기 동기화 옵션(예: `/MIR`, `/PURGE`, `--delete`)은 금지한다.
+   - 복사 도구의 정상/실패 종료 코드를 구분해 검증한다(예: `robocopy` `0~7` 정상, `>=8` 실패).
+3. readback 검증 4종:
    - 배포 경로 대상 `status --artifact <artifact_id>` 실행: 전수 `patched`, `issue_count=0`
    - 핵심 실행/데이터 파일 SHA-256 일치 확인
-   - 패키지 `checksums.sha256` 전수 일치 확인(단, 프로젝트 계약이 `dev` 채널에 한해 payload 체크섬 번들을 생략하는 경우에도 위 `status --artifact <artifact_id>`와 핵심 파일 SHA-256 대조·별도 배포 증거는 생략하지 않는다)
+   - 패키지 `checksums.sha256` 전수 일치 확인. 단, 프로젝트 계약이 `dev` 채널에 한해 payload 체크섬 번들을 생략해도 `status --artifact <artifact_id>`, 핵심 파일 SHA-256 대조, 별도 배포 증거는 생략하지 않는다.
    - 기존 배포 버전 무변경 확인
-4. **정리 단계**: 위 readback 4종이 **모두 통과한 뒤에만** 삭제 대상이 `<temp_root>` 하위임을 확인하고 로컬 임시 스테이징 폴더를 정리한다(실패 시 원인 비교를 위해 보존).
+4. **정리 단계**: 위 readback 4종이 모두 통과한 뒤에만 삭제 대상이 `<temp_root>` 하위임을 확인하고 로컬 임시 스테이징 폴더를 정리한다. 실패 시에는 원인 비교를 위해 보존한다.
 5. `verify-package`, 격리 배포 readback, 대화형 `RUNTIME_SMOKE`, same-run L4 visible은 서로 다른 증거층이다. 하위를 상위로 승격하지 않는다.
 
-### 자동화·격리 환경 L4 QA 경계
+### 자동화 및 격리 환경 L4 QA 경계
 
-- **조기 종료 fail-closed**: 자동 크롤러·스크립트 QA에서 스텝 상한(hard cap) 도달이나 반복 프레임 가드 조기 종료를 `PASS`/`completed`로 승격하지 않고 `complete=false`와 `incomplete_reasons`로 fail-closed 기록한다.
-- **비침습 캡처 우선**: 구형 Direct3D9 게임에서 고속 `PrintWindow` 반복 캡처가 `Present`와 경합해 깜빡임·프레임 누락을 유발하면 백버퍼 직접 캡처 등 비침습 방식을 사용한다.
-- **비대화형 세션 분리**: OS 창 열거(`EnumWindows` 등)가 실패하는 비대화형 셸·샌드박스 데스크톱에서는 GUI/런처 E2E를 대화형 데스크톱 세션으로 분리 실행·보고한다.
+- **조기 종료 fail-closed**: 자동 크롤러나 스크립트 QA에서 스텝 상한(hard cap) 도달이나 반복 프레임 가드 조기 종료를 `PASS`/`completed`로 승격하지 않는다. `complete=false`와 `incomplete_reasons`로 fail-closed 기록한다.
+- **비침습 캡처 우선**: 구형 Direct3D9 게임에서 고속 `PrintWindow` 반복 캡처가 `Present`와 경합해 깜빡임이나 프레임 누락을 유발하면 백버퍼 직접 캡처 같은 비침습 방식을 사용한다.
+- **비대화형 세션 분리**: OS 창 열거(`EnumWindows` 등)가 실패하는 비대화형 셸이나 샌드박스 데스크톱에서는 GUI/런처 E2E를 대화형 데스크톱 세션으로 분리 실행하고 보고한다.
 
 ## 회귀 매트릭스 8축
 

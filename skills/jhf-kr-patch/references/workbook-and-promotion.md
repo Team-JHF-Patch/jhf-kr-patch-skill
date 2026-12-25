@@ -2,9 +2,9 @@
 
 ## 목적
 
-구조가 규명된 텍스트를 불변 `stable_id` 기반 편집 정본으로 추출하고, **단일 파일 원자적 병합 IO**, **제어코드 round-trip**, **정본↔파생 미러 0-diff parity**, 외부 검수용 **`review-contract`**, **후보/정본 분리 승격(예: `preflight → prepare-promotion → promote`)** 으로 Stage 2 빌드에 안전하게 넘기는 절차를 정의한다.
+구조가 규명된 텍스트를 불변 `stable_id` 기반 편집 정본으로 추출해 Stage 2 빌드에 안전하게 넘긴다. 핵심 절차는 단일 파일 원자적 병합 IO, 제어코드 round-trip, 정본<->파생 미러 0-diff parity, 외부 검수용 `review-contract`, 후보/정본 분리 승격(예: `preflight -> prepare-promotion -> promote`)이다.
 
-> 공통 불변식은 **승인된 단일 편집 정본 + 파생물 parity + 후보와 정본의 분리 승격**이다. 아래 `.xlsx`/CSV mirror, `review-contract`, 3단계 명령 이름은 대표 구현 예시이며 프로젝트마다 동등 계약을 local tooling에 맞게 구현한다.
+> 공통 불변식은 승인된 단일 편집 정본, 파생물 parity, 후보와 정본의 분리 승격이다. 아래 `.xlsx`/CSV mirror, `review-contract`, 3단계 명령 이름은 대표 구현 예시이며 프로젝트마다 동등 계약을 local tooling에 맞게 구현한다.
 
 ## 기본 스키마 & 컬럼 가변성
 
@@ -72,8 +72,8 @@ python -m tooling.<pipeline_pkg>.cli review-contract
 
 ## 선택적 Frozen Context Pack & 검색 캐시
 
-- **Context Pack** (`tooling/localization/context_packs/<title>_<scope>_<yyyymmdd>/`): 외부·로컬 모델에 넘길 때 입력 워크북·캐논의 해시와 필터 조건을 `manifest.json`에 동결한다(민감정보·원본 자산·절대경로 제외, 최소 context 원칙). 모델 출력은 `review_queue.csv` 후보로만 받는다.
-- **검색 캐시 (SQLite/FTS, 선택)**: 대규모 워크북 반복 탐색 비용이 클 때만 사용자 동의를 받아 파생 캐시로 생성한다. `.xlsx` 해시와 불일치하면 stale로 간주하며 절대 `.xlsx` 정본보다 우선하지 않는다. 없으면 XLSX/CSV 직접 탐색으로 fallback한다.
+- **Context Pack** (`tooling/localization/context_packs/<title>_<scope>_<yyyymmdd>/`): 외부나 로컬 모델에 넘길 때 입력 워크북과 캐논의 해시, 필터 조건을 `manifest.json`에 동결한다. 민감정보, 원본 자산, 절대경로는 제외하고 최소 context만 넣으며, 모델 출력은 `review_queue.csv` 후보로만 받는다.
+- **검색 캐시 (SQLite/FTS, 선택)**: 대규모 워크북의 반복 탐색 비용이 클 때만 사용자 동의를 받아 파생 캐시로 생성한다. `.xlsx` 해시와 다르면 stale로 간주하며 `.xlsx` 정본보다 우선하지 않는다. 캐시가 없으면 XLSX/CSV 직접 탐색으로 fallback한다.
 
 ## 금지
 

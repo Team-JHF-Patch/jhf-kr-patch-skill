@@ -2,14 +2,15 @@
 
 ## 목적
 
-리팩, 포인터 수정, 프록시 훅, 패치 적용 후 기동 실패·크래시·깨짐·원본 fallback이 발생했을 때 **추가 수정으로 덮지 않고** 원인을 좁혀 보수하는 조건부 안정화 루프, **6단 복구 Proof 통과 기준**, 한글화 **실전 함정 사전**을 제공한다.
+리팩, 포인터 수정, 프록시 훅, 패치 적용 뒤에 기동 실패, 크래시, 깨짐, 원본 fallback이 발생했을 때 추가 수정으로 덮지 않고 원인을 좁혀 보수하는 절차다. 6단 복구 Proof 통과 기준과 한글화 실전 함정 사전을 함께 제공한다.
 
 ## 첫 대응 & 단일 변수 보수 루프
 
 1. 즉시 추가 수정을 멈추고 마지막 성공 proof layer와 마지막 정상 아티팩트를 확인한다.
 2. `evidence-and-safety-gates.md`의 정규 실패 분류(`failure_type`) 키로 라벨링한다.
-3. 최소 재현 패킷(경로는 `root_kind`+`rel_path`만, 원본 자산/private log 미복사)을 작성한다: `symptom`, `last_successful_layer`, `failing_artifact`, `original_artifact`, `no_op_repack_artifact`, `trigger_step`, `crash_or_error_text`, `rollback_path`.
-4. 실패 계층을 아래 매트릭스로 1차 분리한 뒤 **단일 변수 보수 variant 하나만** 실행한다.
+3. 최소 재현 패킷을 작성한다. 경로는 `root_kind`+`rel_path`만 적고 원본 자산이나 private log는 복사하지 않는다.
+   - 필드: `symptom`, `last_successful_layer`, `failing_artifact`, `original_artifact`, `no_op_repack_artifact`, `trigger_step`, `crash_or_error_text`, `rollback_path`.
+4. 실패 계층을 아래 매트릭스로 1차 분리한 뒤 단일 변수 보수 variant 하나만 실행한다.
 
 | 계층 | 대표 원인 | 핵심 확인 |
 | --- | --- | --- |
@@ -37,7 +38,7 @@
 | `adjacent_regression_proof` | 인접 행·동일 아카이브 청크·fresh/구 세이브 전환 회귀 0건 | `runtime_visible` |
 | `restore_proof` | 소유권 확인 `restore` 후 `restore_mismatch=0` 및 봉인 원본 해시 일치 복귀 | `build_apply` |
 
-시도는 단일 `<artifact_dir>/reports/<title>_attempts.jsonl`(또는 짧은 Markdown 요약)에 `attempt_id`, 가설, 단일 변경 변수, 실제 결과, 정규 `failure_type`, `negative_evidence`로 남긴다. 같은 조건으로 재시도하지 않는다.
+시도는 단일 `<artifact_dir>/reports/<title>_attempts.jsonl`(또는 짧은 Markdown 요약)에 남긴다. 기록 필드는 `attempt_id`, 가설, 단일 변경 변수, 실제 결과, 정규 `failure_type`, `negative_evidence`다. 같은 조건으로 재시도하지 않는다.
 
 ## 실전 함정 사전 (Field Traps)
 

@@ -2,7 +2,7 @@
 
 ## 목적
 
-번역 용어·고유명사·화자 말투·관계성의 중구난방을 막고, **사람 검수**, 문맥·구두점·구조 토큰·인코딩·레이아웃 게이트를 통과한 번역만 정본 승격 후보(`reviewed`)로 올리는 기준을 정의한다.
+번역 용어, 고유명사, 화자 말투, 관계성의 불일치를 막는다. 사람 검수와 문맥, 구두점, 구조 토큰, 인코딩, 레이아웃 게이트를 통과한 번역만 정본 승격 후보(`reviewed`)로 올리는 기준을 정의한다.
 
 ## 캐논 산출물 체계 & 단일 정본 우선순위
 
@@ -14,25 +14,27 @@
 | `<title>_unified_canonical_glossary.json` | `tooling/localization/glossary/` | 기계 소비용 통합 용어집 projection |
 | `<title>_speaker_voice_guide.md` | `tooling/localization/context/<title>/` | 화자별 말투·호칭·관계성 기준 |
 
-- **정본 단일화 규칙**: 프로젝트당 편집 가능한 캐논 정본을 **하나로 지정**한다(예: `_proper_noun_style_guide.xlsx` 단일, 또는 `canon`·`style`·`relationship`·`decisions`·`review_queue` 시트를 포함한 통합 `canon.xlsx` 단일). 두 파일을 병행할 때는 도메인별 단일 owner와 충돌 우선순위를 `term_priority_policy.md`에 명시한다. 모든 JSON/CSV/캐시 projection은 지정된 `.xlsx` 정본에서 파생한다.
+- **정본 단일화 규칙**: 프로젝트당 편집 가능한 캐논 정본을 하나로 지정한다. 예시는 `_proper_noun_style_guide.xlsx` 단일, 또는 `canon`, `style`, `relationship`, `decisions`, `review_queue` 시트를 포함한 통합 `canon.xlsx` 단일이다.
+  - 두 파일을 병행할 때는 도메인별 단일 owner와 충돌 우선순위를 `term_priority_policy.md`에 명시한다.
+  - 모든 JSON, CSV, 캐시 projection은 지정된 `.xlsx` 정본에서 파생한다.
 
 ### 캐논 상태 및 `approved` 승격 3조건
 
-- **캐논 상태**: `candidate` → `needs_context` / `needs_decision` → `approved` (폐기는 `deprecated`, 참고 전용은 `reference_only`).
+- **캐논 상태**: `candidate` -> `needs_context` / `needs_decision` -> `approved`. 폐기는 `deprecated`, 참고 전용은 `reference_only`다.
 - `approved` 승격 3조건:
-  1. 실제 인게임 문맥 근거가 **1건 이상** 확보됨(말투 `style`·관계성 `relationship`은 최소 2건 이상의 mapped dialogue 근거와 종결어미·인칭·호칭·존대 기준 기록, 단일이면 `needs_context`).
-  2. 다른 표면 및 기존 확정 캐논과 충돌하지 않음.
-  3. UI·고정폭 노출 용어는 `encoding-and-font-analysis.md`의 바이트·표시 폭 예산 확인 완료.
+  1. 실제 인게임 문맥 근거가 1건 이상 확보됐다. 단, 말투(`style`)와 관계성(`relationship`)은 최소 2건 이상의 mapped dialogue 근거와 종결어미, 인칭, 호칭, 존대 기준 기록이 필요하며 단일 근거면 `needs_context`로 둔다.
+  2. 다른 표면 및 기존 확정 캐논과 충돌하지 않는다.
+  3. UI와 고정폭 노출 용어는 `encoding-and-font-analysis.md`의 바이트와 표시 폭 예산 확인을 마쳤다.
 
 ## 고유명사 번역 우선순위 정책 (단일 Owner)
 
 공통 표기·띄어쓰기·구두점 규칙의 **단일 owner**는 타이틀 저장소의 `tooling/localization/term_priority_policy.md`다. `AGENTS.md`나 스킬에 타이틀별 규칙을 중복 복제하지 않는다.
 
 고유명사 우선순위 (프로젝트 `term_priority_policy.md`가 없을 때의 기본안):
-1. **전작·시리즈 확립 표기** — 연속성을 위해 최우선 차용. 단, 뉘앙스가 정반대이거나 문법 오류로 의미가 달라지는 명백한 오역만 제외한다.
-2. **인게임 공식 표기** — 전작 표기가 없을 때 음차보다 우선한다.
-3. **음차** — 원문 발음을 한글로 옮긴다.
-4. **완역** — 의미 번역.
+1. **전작·시리즈 확립 표기**: 연속성을 위해 최우선으로 차용한다. 단, 뉘앙스가 정반대이거나 문법 오류로 의미가 달라지는 명백한 오역만 제외한다.
+2. **인게임 공식 표기**: 전작 표기가 없을 때 음차보다 우선한다.
+3. **음차**: 원문 발음을 한글로 옮긴다.
+4. **완역**: 원문의 의미를 번역한다.
 
 ## Exact-Compound 원문 매칭 vs 전역 Substring 스캔 분리
 
@@ -44,22 +46,24 @@
 
 ## 화자 매핑·분기 정합 & 번역 지침 체크리스트
 
-- **화자·분기 정합**: 동일 원문 문자열이라도 화자, 상대, 스토리/엔딩 분기가 다르면 자동 일괄 치환하지 않는다. 화자 매핑 이식은 **원문 일치 블록** 단위로 정합을 검증하고 인접 행 번역이 훼손되지 않는지 diff로 확인한다.
-- **구두점 정책**: 타깃 폰트·렌더러 런타임 검증 결과에 따라 `term_priority_policy.md`에 고정한다(예시 — 타깃 폰트/렌더러 검증 후 프로젝트별 확정: 일반 표시 구두점은 printable ASCII 기본, 인용 부호·풀네임 구분자 허용/금지 목록은 글리프 레지스트리와 함께 고정).
+- **화자와 분기 정합**: 같은 원문 문자열이라도 화자, 상대, 스토리/엔딩 분기가 다르면 자동 일괄 치환하지 않는다. 화자 매핑 이식은 원문 일치 블록 단위로 검증하고, 인접 행 번역이 훼손되지 않았는지 diff로 확인한다.
+- **구두점 정책**: 타깃 폰트와 렌더러의 런타임 검증 결과에 따라 구두점 정책을 프로젝트별로 확정하고 `term_priority_policy.md`에 고정한다. 예를 들어 일반 표시 구두점은 printable ASCII를 기본으로 두고, 인용 부호와 풀네임 구분자의 허용·금지 목록은 글리프 레지스트리와 함께 정할 수 있다.
 - **구조 토큰 보존**: placeholder, control code, path, ID, tag, 고정폭 구분자, 파서 bracket/LHS 키는 어떤 정규화에서도 변환하지 않는다.
-- **영창·주문·강조 대사 보존**: 원문의 반복·강조 수사 구조, 1인칭 강조, 느낌표·물음표 반복 강도를 임의 축약하지 않는다. 바이트 초과 시 개행·줄 분리를 우선하고 삭제는 최후 수단으로 둔다.
-- **사람 교차검수 권위**: 사용자가 확정한 교차검수 결과(wording·구두점·고유명사·voice)는 근거와 명시 합의 없이 되돌리지 않는다.
+- **영창, 주문, 강조 대사 보존**: 원문의 반복 및 강조 수사 구조, 1인칭 강조, 느낌표와 물음표 반복 강도를 임의로 축약하지 않는다. 바이트 초과 시 개행과 줄 분리를 우선하고 삭제는 최후 수단으로 둔다.
+- **사람 교차검수 권위**: 사용자가 확정한 교차검수 결과(wording, 구두점, 고유명사, voice)는 근거와 명시 합의 없이 되돌리지 않는다.
 
-## 번역 Row 상태 & 품질 Gate
+## 번역 Row 상태 및 품질 Gate
 
-행 상태: `untranslated` | `draft` | `needs_context` | `needs_canon` | `needs_budget` | `reviewed` | `blocked` | `reference_only` (커스텀 글리프 레지스트리가 필요한 타이틀은 최초 시딩 전 `blocked` + `review_notes: needs_glyph_registry`).
+행 상태: `untranslated` | `draft` | `needs_context` | `needs_canon` | `needs_budget` | `reviewed` | `blocked` | `reference_only`. 커스텀 글리프 레지스트리가 필요한 타이틀은 최초 시딩 전 `blocked`와 `review_notes: needs_glyph_registry`로 둔다.
 
 `reviewed` 승격 조건(patch/promotion 소비 가능):
-0. **사람 검토 필수**: 사람 검토자와 검토 시점이 기록돼야 한다. **모델·에이전트 단독 산출물은 기계 검증을 통과해도 `draft`까지만 허용하며 스스로 `reviewed`로 승격하지 않는다.**
-1. 원문·화자·상대·장면·UI 표면이 mapped context와 일치하고 placeholder Korean·smoke 문구가 남아 있지 않음.
-2. 확정 캐논과 충돌하지 않음(캐논 변경 시 영향 row는 `needs_canon`으로 회귀).
-3. legacy Korean은 `keep` / `revise` / `reject` / `reference_only` 중 하나로 판정 완료.
-4. 행 단위 기계 검증 통과: 타깃 인코딩, `encoding-and-font-analysis.md`의 인코딩별 종단·메타데이터 포함 바이트 예산, 글리프 레지스트리 커버리지(적용 타이틀 한정), 대사 개행/줄폭 레이아웃, 제어코드 무결성(후보 전체·정본↔mirror 0-diff parity는 `preflight`, 승격 후 회귀는 `workbook_gate`에서 검증).
+0. **사람 검토 필수**: 사람 검토자와 검토 시점을 기록해야 한다. 모델이나 에이전트 단독 산출물은 기계 검증을 통과해도 `draft`까지만 허용하며 스스로 `reviewed`로 승격하지 않는다.
+1. 원문, 화자, 상대, 장면, UI 표면이 mapped context와 일치하고 placeholder Korean이나 smoke 문구가 남아 있지 않다.
+2. 확정 캐논과 충돌하지 않는다. 캐논이 바뀌면 영향 row는 `needs_canon`으로 회귀한다.
+3. legacy Korean은 `keep`, `revise`, `reject`, `reference_only` 중 하나로 판정 완료한다.
+4. 행 단위 기계 검증을 통과한다.
+   - 검사 항목: 타깃 인코딩, `encoding-and-font-analysis.md`의 인코딩별 종단/메타데이터 포함 바이트 예산, 글리프 레지스트리 커버리지(적용 타이틀 한정), 대사 개행/줄폭 레이아웃, 제어코드 무결성.
+   - 후보 전체와 정본<->mirror 0-diff parity는 `preflight`에서, 승격 후 회귀는 `workbook_gate`에서 검증한다.
 
 Batch 운영 시 기계 초벌 batch와 사람 확정 review batch를 같은 파일에서 덮어쓰지 않고, 대량 치환 전 작은 sample batch로 drift를 먼저 확인한다.
 

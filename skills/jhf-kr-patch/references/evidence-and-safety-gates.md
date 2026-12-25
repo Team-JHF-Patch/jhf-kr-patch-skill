@@ -2,7 +2,13 @@
 
 ## 목적
 
-분석·구현·검증·배포 전반에서 사용하는 5계층 텍스트 진단 모델(`L0~L4`), 증거 사다리, 상태 라벨↔기계 enum 대응, 정규 실패 분류(`Canonical Failure Classification`), `exact bytes are law` 불변식, Steam/DRM 보존 경계, 위험 작업 동의 기록의 **단일 정본**이다.
+분석, 구현, 검증, 배포 전반에서 사용하는 아래 규칙의 단일 정본이다.
+
+- 5계층 텍스트 진단 모델(`L0~L4`)과 증거 사다리
+- 상태 라벨과 기계 enum 대응
+- 정규 실패 분류(`Canonical Failure Classification`)
+- `exact bytes are law` 불변식
+- Steam/DRM 보존 경계 및 위험 작업 동의 기록
 
 ## 5계층 텍스트 진단 모델 (L0~L4)
 
@@ -54,10 +60,12 @@ workbook -> sealed artifact -> local apply -> launcher/package
 
 > 이 규칙의 단일 정본 섹션이다. 다른 문서는 여기를 포인터로 참조한다.
 
-- 정적 분석(Ghidra export, strings, xref, VA/RVA, file offset)으로 얻은 주소는 **힌트**일 뿐 runtime proof가 아니다.
-- hook 설치 대상과 주소는 디스크 참고 바이너리가 아니라 **훅 대상이 속한 실제 로드 모듈 메모리**(메인 EXE는 `GetModuleHandleA(NULL)`, DLL은 대상 DLL 핸들 + module image span)에서 바이트 단위로 검증한다. 대상 모듈을 확정하지 못하면 설치를 차단한다.
+- 정적 분석(Ghidra export, strings, xref, VA/RVA, file offset)으로 얻은 주소는 힌트일 뿐 runtime proof가 아니다.
+- hook 설치 대상과 주소는 디스크 참고 바이너리가 아니라, 훅 대상이 속한 실제 로드 모듈 메모리에서 바이트 단위로 검증한다.
+  - 메인 EXE는 `GetModuleHandleA(NULL)`, DLL은 대상 DLL 핸들과 module image span을 기준으로 삼는다.
+  - 대상 모듈을 확정하지 못하면 설치를 차단한다.
 - VA, RVA, file offset, module base를 항상 구분해 기록한다.
-- **`exact bytes are law`**: 런타임에서 검증된 표면의 `site_id`, RVA/callsite, exact old bytes, exact new bytes, padding, 공백·콜론·NUL 경계는 의미상 동등하다는 이유로 축약·정규화·재구성하지 않는다.
+- `exact bytes are law`: 런타임 검증을 마친 표면의 `site_id`, RVA/callsite, exact old bytes, exact new bytes, padding, 공백, 콜론, NUL 경계는 의미상 동등하다는 이유로 축약, 정규화, 재구성하지 않는다.
 
 ## Canonical Failure Classification
 
@@ -82,13 +90,23 @@ workbook -> sealed artifact -> local apply -> launcher/package
 ## Steam/DRM 보존 경계
 
 - 플랫폼 로그인·DRM 검증을 포함한 원본 실행 경로를 보존한다. DRM 우회, crack, 수정된 실행파일 전체의 교체·재배포는 동의 여부와 무관하게 거부한다.
-- 일반 압축 패커(`UPX`, `LZEXE` 등)는 정적 분석 참고본 추출만 허용하되, 동일 파일에 DRM·프로텍터(`SteamStub`, `SecuROM`, `SafeDisc`, `StarForce`, `VMProtect`, `Themida`, `Enigma`, `ASProtect` 등)가 공존하면 언팩 후보 생성을 보류하고 식별·정상 실행 관찰만 수행한다.
-- unpacked/decrypted 실행파일은 정적 분석 참고용일 뿐 런타임·배포·지원 타깃으로 승격하지 않는다.
-- 개입 우선순위: ① 데이터/아카이브 패치 → ② 프록시 DLL/런타임 훅 → ③ 런처 apply/restore → ④ 최후 수단으로 원본 해시가 일치하는 사용자 로컬 파일에 대한 델타 바이트 적용(별도 명시 승인과 법적·복구 경계 필수).
+- 일반 압축 패커(`UPX`, `LZEXE` 등)는 정적 분석 참고본 추출만 허용한다.
+  - 단, 같은 파일에 DRM이나 프로텍터가 공존하면 언팩 후보 생성을 보류하고 식별과 정상 실행 관찰만 수행한다.
+  - 공존 프로텍터 예시: `SteamStub`, `SecuROM`, `SafeDisc`, `StarForce`, `VMProtect`, `Themida`, `Enigma`, `ASProtect`.
+- unpacked/decrypted 실행파일은 정적 분석 참고용일 뿐 런타임, 배포, 지원 타깃으로 승격하지 않는다.
+- 개입 우선순위:
+  1. 데이터/아카이브 패치
+  2. 프록시 DLL/런타임 훅
+  3. 런처 apply/restore
+  4. 최후 수단으로 원본 해시가 일치하는 사용자 로컬 파일에 대한 델타 바이트 적용(별도 명시 승인과 법적 경계와 복구 경계 필수)
 
 ## 동의 게이트 (Consent Gates)
 
-**동의 없이 가능한 기본 작업**: repo-local 문서·설정·리포트 읽기, `<game_root>` read-only inventory(크기·해시·magic·strings), 워크북 읽기·shape 검사, Ghidra read-only import/export, `<artifact_dir>/stage/` 내 no-op 산출물 생성, 상태/핸드오프 문서 갱신.
+동의 없이 가능한 기본 작업:
+- repo-local 문서, 설정, 리포트 읽기
+- `<game_root>` read-only inventory(크기, 해시, magic, strings)
+- 워크북 읽기와 shape 검사, Ghidra read-only import/export
+- `<artifact_dir>/stage/` 내 no-op 산출물 생성, 상태 및 핸드오프 문서 갱신
 
 **명시 동의가 필요한 작업**:
 
@@ -110,12 +128,16 @@ workbook -> sealed artifact -> local apply -> launcher/package
 
 ### 동의 운영 4원칙 및 기록 템플릿
 
-1. 승인 범위를 넘는 추가 파일·명령·단계가 필요하거나 `Human Gate 1·2` 내용 승인 이후 원격 변이를 실행할 때는 별도 동의를 구한다(`approval_span: batch`에 명시 포함된 범위 제외. **단, `Stage 7P` (`E4` 요청 채널 공개)는 `batch`에서 제외하며 검증된 exact draft를 특정한 별도 명시 승인이 필수다.**).
+1. 승인 범위를 넘는 추가 파일, 명령, 단계가 필요하거나 `Human Gate 1·2` 내용 승인 뒤 원격 변이를 실행할 때는 별도 동의를 구한다.
+   - 예외: `approval_span: batch`에 명시적으로 포함된 범위는 추가 동의를 생략할 수 있다.
+   - **단, `Stage 7P`(`E4` 요청 채널 공개)는 `batch`에서 제외하며, 검증된 exact draft를 특정한 별도 명시 승인이 필수다.**
 2. 모든 동의는 1회성인지 작업 묶음 전체인지 `approval_span: once | batch`로 명시한다.
 3. 동의가 없거나 사용자가 부재하면 read-only 점검, `<artifact_dir>/stage/` 산출물, 문서화까지만 진행하고 정지한다.
-4. 외부 모델/API에는 판정·번역에 필요한 최소 context만 전송한다.
+4. 외부 모델/API에는 판정과 번역에 필요한 최소 context만 전송한다.
 
-동의 기록 템플릿(`release-and-handoff.md`의 `Human Gate 1·2` 승인 기록도 이 계약을 재사용한다): `scope`, `approval_span` (`once | batch`), `approved_by`, `approved_at`, `target_logical_paths`, `command_or_action`, `rollback`, `abort_conditions`, `result`.
+동의 기록 템플릿(`release-and-handoff.md`의 `Human Gate 1·2` 승인 기록도 이 계약을 재사용한다):
+- `scope`, `approval_span` (`once | batch`), `approved_by`, `approved_at`
+- `target_logical_paths`, `command_or_action`, `rollback`, `abort_conditions`, `result`
 
 **번역 산출물 라이선스 경계**: 번역 텍스트는 원저작자의 권리가 미치는 2차적저작물일 수 있으며, 원본 게임 자산과 분리해 관리·배포한다. 배포 고지 정본은 `release-and-handoff.md`를 따른다.
 

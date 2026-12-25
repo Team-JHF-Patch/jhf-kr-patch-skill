@@ -2,7 +2,12 @@
 
 ## 목적
 
-프로토타입을 넘어 반복 가능한 빌드·검증·적용·배포로 들어간 프로젝트의 **Stage 0 진입 부트스트랩**, **단일 패치 CLI와 전용 guard 분리**, **논리 루트 주입 및 절대경로 유입 차단 게이트**, **Stage 0~7P 상태 머신**, **선언적 테스트 스위트**, **clean-trunk/worktree 통합 계약(단일 저장소 기본, 이중 저장소 선택)**을 정의한다.
+프로토타입을 넘어 반복 가능한 빌드, 검증, 적용, 배포로 들어간 프로젝트의 아래 계약을 정의한다.
+
+- Stage 0 진입 부트스트랩과 단일 패치 CLI/전용 guard 분리
+- 논리 루트 주입 및 절대경로 유입 차단 게이트
+- Stage 0~7P 상태 머신과 선언적 테스트 스위트
+- clean-trunk/worktree 통합 계약(`single-repo` 기본, `dual-repo` 선택)
 
 ## Stage 0 진입 전 부트스트랩 조건
 
@@ -34,8 +39,8 @@
 | `--backup-root <backup_root>` | `backup` | 순정 이중 보관·격리 백업 루트 |
 | `--deploy-target <deploy_target>` | `deploy` | 비공개 소유자 전용 격리 테스트 배포 타깃 루트 |
 
-- `status`, `save-check`, `apply`, `export`, `package` 등 대상을 고정하는 명령은 64자리 해시 `artifact_id`를 필수로 요구한다(첫 봉인 `artifact_id` 생성 전 Stage 0 초기 상태 점검은 `diagnostics` 사용).
-- **절대경로 유입 `0`건 자동 게이트**: 빌드·스테이징·패키징 산출물과 매니페스트(`build_plan.json`, `prepared-promotion-plan.json`, `_originals/manifest.json`, 리포트 JSON)에 호스트 절대경로·드라이브 문자·사용자 디렉터리·UNC 경로가 유입되면 fail-closed 중단한다(`workspace-and-path-contract.md` `rel_path` 규격 준수).
+- `status`, `save-check`, `apply`, `export`, `package`처럼 대상을 고정하는 명령은 64자리 해시 `artifact_id`를 요구한다. 첫 봉인 `artifact_id` 생성 전 Stage 0 초기 점검에는 `diagnostics`를 사용한다.
+- **절대경로 유입 `0`건 자동 게이트**: 빌드, 스테이징, 패키징 산출물과 매니페스트(`build_plan.json`, `prepared-promotion-plan.json`, `_originals/manifest.json`, 리포트 JSON)에 호스트 절대경로, 드라이브 문자, 사용자 디렉터리, UNC 경로가 유입되면 fail-closed 중단한다(`workspace-and-path-contract.md` `rel_path` 규격 준수).
 
 ## Stage 0~7P 상태 머신 (단일 정본)
 
@@ -87,9 +92,10 @@ authoritative truth / structural owner
 - **전용 가드 도입 프로젝트 선택 계약 (`worktree_integration_guard`)**:
   - `git status --porcelain`에 더해 추적된 `skip-worktree` 항목의 index/worktree raw byte SHA-256 편차를 감사한다.
   - 프로젝트 guard 계약에 따라 `main` 미전진 시 `--ff-only`, 전진 시 exact worker tip 보존 2-parent `--no-ff` merge를 사용한다.
-  - 종료 시 `worktree_integration_guard audit-repository`로 ① target ref·전체 worktree·관리 branch, ② dirty·detached·미등록 branch, ③ 미통합 항목의 ref/tip·사유, ④ worker manifest와 실제 커밋·경로·coverage를 확인한다.
+  - 종료 시 `worktree_integration_guard audit-repository`로 4가지를 확인한다: (1) target ref, 전체 worktree, 관리 branch, (2) dirty, detached, 미등록 branch, (3) 미통합 항목의 ref/tip과 사유, (4) worker manifest와 실제 커밋, 경로, coverage.
 - **선택 예외 (`dual-repo` 공개 `release` 저장소 PR 전용)**:
-  - 비공개 `source` 저장소와 분리된 공개 `release` 저장소를 별도 운영하는 프로젝트의 `release/* -> main` PR에 한해 `release-and-handoff.md`의 **PR rebase merge + `release_finalize`(병합된 전용 `release/*` worktree/branch 정리 및 canonical release checkout `main == origin/main` clean/readback 수렴, release tag·ignored receipt·untracked 증거 보존)** 절차를 적용한다.
+  - 비공개 `source` 저장소와 분리된 공개 `release` 저장소를 운영하는 프로젝트의 `release/* -> main` PR에만 적용한다.
+  - `release-and-handoff.md`의 PR rebase merge 및 `release_finalize` 절차를 따른다. 병합된 전용 `release/*` worktree/branch만 정리하고, canonical release checkout의 `main == origin/main` clean/readback 수렴을 확인하며, release tag, ignored receipt, untracked 증거는 보존한다.
 
 ## 금지
 
