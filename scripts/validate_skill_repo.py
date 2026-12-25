@@ -25,6 +25,7 @@ EXPECTED_SKILLS = (
     "game-engine-structure-scan",
     "jhf-kr-patch",
     "jhf-kr-patch-guide",
+    "jhf-kr-patch-localize",
 )
 EXPECTED_REF_COUNT = 16
 MAIN_SKILL_MAX_BYTES = 8 * 1024

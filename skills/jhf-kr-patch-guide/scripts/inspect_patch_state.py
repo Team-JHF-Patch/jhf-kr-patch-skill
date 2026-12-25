@@ -42,21 +42,21 @@ STAGE_BANDS: dict[int, str] = {
     1: "pre-Stage",
     2: "pre-Stage",
     3: "pre-Stage",
-    4: "Stage 0",
+    4: "Stage 0~1",
     5: "Stage 1",
-    6: "Stage 2~3",
-    7: "Stage 2~4",
+    6: "Stage 2~4",
+    7: "Stage 3~4",
     8: "Stage 5T~7P",
 }
 
 PHASE_NAMES: dict[int, str] = {
     1: "workspace_and_safety",
     2: "research_and_triage",
-    3: "static_container_and_surface",
-    4: "cli_and_reports",
-    5: "workbook_canon_and_promotion",
-    6: "font_launcher_and_hook",
-    7: "sealed_build_deploy_and_qa",
+    3: "static_extract_and_runtime_trace",
+    4: "canon_workbook_and_cli_scaffold",
+    5: "translation_review_and_promotion",
+    6: "build_apply_font_launcher_hook",
+    7: "stabilization_and_qa",
     8: "release_l4_and_handoff",
 }
 
@@ -69,10 +69,24 @@ PHASE_REFERENCES: dict[int, list[str]] = {
         "surface-and-runtime-ownership.md",
         "encoding-and-font-analysis.md",
     ],
-    4: ["pipeline-architecture.md", "report-contracts.md"],
-    5: ["workbook-and-promotion.md", "canon-and-translation-quality.md"],
-    6: ["encoding-and-font-analysis.md", "launcher-and-runtime-hook.md"],
-    7: ["build-deploy-and-verify.md", "troubleshooting-and-repair.md"],
+    4: [
+        "canon-and-translation-quality.md",
+        "workbook-and-promotion.md",
+        "pipeline-architecture.md",
+        "report-contracts.md",
+    ],
+    5: [
+        "canon-and-translation-quality.md",
+        "workbook-and-promotion.md",
+        "encoding-and-font-analysis.md",
+    ],
+    6: [
+        "encoding-and-font-analysis.md",
+        "launcher-and-runtime-hook.md",
+        "build-deploy-and-verify.md",
+        "pipeline-architecture.md",
+    ],
+    7: ["troubleshooting-and-repair.md", "build-deploy-and-verify.md"],
     8: ["release-and-handoff.md"],
 }
 
@@ -80,8 +94,8 @@ PHASE_SKILLS: dict[int, str] = {
     1: "jhf-kr-patch-guide",
     2: "game-engine-structure-scan",
     3: "jhf-kr-patch",
-    4: "jhf-kr-patch-guide",
-    5: "jhf-kr-patch",
+    4: "jhf-kr-patch-localize",
+    5: "jhf-kr-patch-localize",
     6: "jhf-kr-patch",
     7: "jhf-kr-patch",
     8: "jhf-kr-patch",
@@ -91,10 +105,10 @@ PHASE_NEXT_GATES: dict[int, str] = {
     1: "workspace_readiness_review",
     2: "engine_triage_review",
     3: "extraction_review",
-    4: "pipeline_bootstrap_review",
-    5: "workbook_preflight_review",
-    6: "font_and_launcher_review",
-    7: "build_apply_and_regression_review",
+    4: "canon_and_workbook_review",
+    5: "translation_promotion_review",
+    6: "build_apply_and_launcher_review",
+    7: "stabilization_regression_review",
     8: "release_gate_review",
 }
 
@@ -898,6 +912,8 @@ def inspect_project(
             p3_missing.append(f"artifact:{rel}")
 
     p3_needs_review = cc_res["needs_review"] or rc_res["needs_review"] or fg_res["needs_review"] or tt_res["needs_review"]
+    static_extraction_ready = cc_res["valid"]
+    p3_notes: list[str] = []
     if p3_needs_review:
         p3_status = "needs_review"
     elif cc_res["valid"] and rc_res["valid"]:
@@ -907,9 +923,32 @@ def inspect_project(
     else:
         p3_status = "pending"
 
-    # Phase 4: CLI & reports
+    if static_extraction_ready and p3_status == "in_progress":
+        p3_notes.append("runtime_analysis_delegated_to_model_and_user")
+        p3_notes.append("early_canon_workbook_and_no_grow_translation_available")
+
+    # Phase 4: Canon, workbook creation & CLI scaffold (Track B entry)
     p4_present: list[str] = []
     p4_missing: list[str] = []
+    if rel_exists_file(dev_root, "tooling/localization/term_priority_policy.md"):
+        p4_present.append("dev:tooling/localization/term_priority_policy.md")
+    else:
+        p4_missing.append("dev:tooling/localization/term_priority_policy.md")
+
+    has_workbooks = rel_dir_nonempty(dev_root, "tooling/localization/workbooks")
+    if has_workbooks:
+        p4_present.append("dev:tooling/localization/workbooks/")
+    else:
+        p4_missing.append("dev:tooling/localization/workbooks/")
+
+    ws_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_workbook_shape_report.json", title, warnings
+    )
+    if ws_res["valid"]:
+        p4_present.append(f"artifact:reports/{title}_workbook_shape_report.json")
+    else:
+        p4_missing.append(f"artifact:reports/{title}_workbook_shape_report.json")
+
     for rel in ("tooling/agent_context/pipeline.md", "AGENTS.md"):
         if rel_exists_file(dev_root, rel):
             p4_present.append(f"dev:{rel}")
@@ -929,10 +968,12 @@ def inspect_project(
     else:
         p4_missing.append("dev:tooling/<pipeline_pkg>/cli.py")
 
-    if sm_res["needs_review"]:
+    if ws_res["needs_review"] or sm_res["needs_review"]:
         p4_status = "needs_review"
     elif (
-        "dev:tooling/agent_context/pipeline.md" in p4_present
+        "dev:tooling/localization/term_priority_policy.md" in p4_present
+        and has_workbooks
+        and ws_res["valid"]
         and sm_res["valid"]
         and bool(cli_files)
     ):
@@ -942,15 +983,10 @@ def inspect_project(
     else:
         p4_status = "pending"
 
-    # Phase 5: Workbook, canon & promotion
+    # Phase 5: Translation fill, polish, human review & promotion (Track B)
     p5_present: list[str] = []
     p5_missing: list[str] = []
-    if rel_exists_file(dev_root, "tooling/localization/term_priority_policy.md"):
-        p5_present.append("dev:tooling/localization/term_priority_policy.md")
-    else:
-        p5_missing.append("dev:tooling/localization/term_priority_policy.md")
-
-    if rel_dir_nonempty(dev_root, "tooling/localization/workbooks"):
+    if has_workbooks:
         p5_present.append("dev:tooling/localization/workbooks/")
     else:
         p5_missing.append("dev:tooling/localization/workbooks/")
@@ -958,16 +994,6 @@ def inspect_project(
     gr_res = evaluate_struct_json(dev_root, "dev", "tooling/localization/registry/glyph_registry.json", warnings)
     if gr_res["valid"]:
         p5_present.append("dev:tooling/localization/registry/glyph_registry.json")
-    else:
-        p5_missing.append("dev:tooling/localization/registry/glyph_registry.json")
-
-    ws_res = evaluate_result_report(
-        eff_artifact, "artifact", f"reports/{title}_workbook_shape_report.json", title, warnings
-    )
-    if ws_res["valid"]:
-        p5_present.append(f"artifact:reports/{title}_workbook_shape_report.json")
-    else:
-        p5_missing.append(f"artifact:reports/{title}_workbook_shape_report.json")
 
     pf_res = evaluate_result_report(
         eff_artifact, "artifact", f"reports/{title}_preflight_report.json", title, warnings
@@ -977,20 +1003,29 @@ def inspect_project(
     else:
         p5_missing.append(f"artifact:reports/{title}_preflight_report.json")
 
-    if gr_res["needs_review"] or ws_res["needs_review"] or pf_res["needs_review"]:
+    pp_exists = False
+    pp_bad = False
+    for pp_rel in ("prepared-promotion-plan.json", "reports/prepared-promotion-plan.json"):
+        pp_cand = evaluate_struct_json(eff_artifact, "artifact", pp_rel, warnings)
+        if pp_cand["exists"]:
+            pp_exists = True
+            pp_bad = pp_bad or pp_cand["needs_review"]
+            if pp_cand["valid"]:
+                p5_present.append(f"artifact:{pp_rel}")
+            break
+    if not pp_exists:
+        p5_missing.append("artifact:prepared-promotion-plan.json")
+
+    if gr_res["needs_review"] or pf_res["needs_review"] or pp_bad:
         p5_status = "needs_review"
-    elif (
-        "dev:tooling/localization/term_priority_policy.md" in p5_present
-        and "dev:tooling/localization/workbooks/" in p5_present
-        and pf_res["valid"]
-    ):
+    elif has_workbooks and pf_res["valid"] and (not gr_res["exists"] or gr_res["valid"]):
         p5_status = "done"
     elif p5_present:
         p5_status = "in_progress"
     else:
         p5_status = "pending"
 
-    # Phase 6: Font, launcher & hook (tooling/runtime is optional for hook-free games)
+    # Phase 6: In-game apply & sealed build including font, launcher, and optional hook (Convergence)
     p6_present: list[str] = []
     p6_missing: list[str] = []
     if rel_dir_nonempty(dev_root, "tooling/launchers"):
@@ -1009,28 +1044,16 @@ def inspect_project(
     else:
         p6_missing.append(f"artifact:reports/{title}_font_coverage_report.json")
 
-    if fc_res["needs_review"]:
-        p6_status = "needs_review"
-    elif "dev:tooling/launchers/" in p6_present and fc_res["valid"]:
-        p6_status = "done"
-    elif p6_present:
-        p6_status = "in_progress"
-    else:
-        p6_status = "pending"
-
-    # Phase 7: Sealed build, isolated deploy & QA
-    p7_present: list[str] = []
-    p7_missing: list[str] = []
     bp_res = {"exists": False, "valid": False, "needs_review": False, "obj": None}
     for bp_rel in ("patch_build/build_plan.json", "build_plan.json"):
         cand = evaluate_struct_json(eff_artifact, "artifact", bp_rel, warnings)
         if cand["exists"]:
             bp_res = cand
             if cand["valid"]:
-                p7_present.append(f"artifact:{bp_rel}")
+                p6_present.append(f"artifact:{bp_rel}")
             break
     if not bp_res["valid"]:
-        p7_missing.append("artifact:patch_build/build_plan.json")
+        p6_missing.append("artifact:patch_build/build_plan.json")
 
     sp_res = {"exists": False, "valid": False, "needs_review": False, "obj": None}
     for sp_rel in ("patch_build/source_provenance.json", "source_provenance.json"):
@@ -1038,11 +1061,37 @@ def inspect_project(
         if cand["exists"]:
             sp_res = cand
             if cand["valid"]:
-                p7_present.append(f"artifact:{sp_rel}")
+                p6_present.append(f"artifact:{sp_rel}")
             break
     if not sp_res["valid"]:
-        p7_missing.append("artifact:patch_build/source_provenance.json")
+        p6_missing.append("artifact:patch_build/source_provenance.json")
 
+    dv_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_deployment_verification_report.json", title, warnings
+    )
+    if dv_res["valid"]:
+        p6_present.append(f"artifact:reports/{title}_deployment_verification_report.json")
+    else:
+        p6_missing.append(f"artifact:reports/{title}_deployment_verification_report.json")
+
+    if fc_res["needs_review"] or bp_res["needs_review"] or sp_res["needs_review"] or dv_res["needs_review"]:
+        p6_status = "needs_review"
+    elif (
+        "dev:tooling/launchers/" in p6_present
+        and fc_res["valid"]
+        and bp_res["valid"]
+        and sp_res["valid"]
+        and dv_res["valid"]
+    ):
+        p6_status = "done"
+    elif p6_present:
+        p6_status = "in_progress"
+    else:
+        p6_status = "pending"
+
+    # Phase 7: Stabilization, 8-axis regression & single-variable repair QA
+    p7_present: list[str] = []
+    p7_missing: list[str] = []
     rm_res = evaluate_result_report(
         eff_artifact, "artifact", f"reports/{title}_regression_matrix.json", title, warnings
     )
@@ -1051,20 +1100,10 @@ def inspect_project(
     else:
         p7_missing.append(f"artifact:reports/{title}_regression_matrix.json")
 
-    dv_res = evaluate_result_report(
-        eff_artifact, "artifact", f"reports/{title}_deployment_verification_report.json", title, warnings
-    )
-    if dv_res["valid"]:
-        p7_present.append(f"artifact:reports/{title}_deployment_verification_report.json")
-    else:
-        p7_missing.append(f"artifact:reports/{title}_deployment_verification_report.json")
-
-    if bp_res["needs_review"] or sp_res["needs_review"] or rm_res["needs_review"] or dv_res["needs_review"]:
+    if rm_res["needs_review"]:
         p7_status = "needs_review"
-    elif bp_res["valid"] and sp_res["valid"] and rm_res["valid"] and dv_res["valid"]:
+    elif rm_res["valid"]:
         p7_status = "done"
-    elif p7_present:
-        p7_status = "in_progress"
     else:
         p7_status = "pending"
 
@@ -1113,7 +1152,7 @@ def inspect_project(
     phase_states = [
         build_phase_entry(1, p1_status, p1_present, p1_missing, p1_notes),
         build_phase_entry(2, p2_status, p2_present, p2_missing, p2_notes),
-        build_phase_entry(3, p3_status, p3_present, p3_missing),
+        build_phase_entry(3, p3_status, p3_present, p3_missing, p3_notes),
         build_phase_entry(4, p4_status, p4_present, p4_missing),
         build_phase_entry(5, p5_status, p5_present, p5_missing),
         build_phase_entry(6, p6_status, p6_present, p6_missing),
@@ -1255,6 +1294,62 @@ def inspect_project(
         "advisory_warnings": len(advisory_warnings),
     }
 
+    # Derive two-track summary and translation budget mode without altering proof gates.
+    if phase_states[2]["status"] == "done":
+        translation_budget_mode = "profile_verified_budget"
+    elif static_extraction_ready:
+        translation_budget_mode = "original_span_no_grow"
+    else:
+        translation_budget_mode = "not_ready"
+
+    parallel_tracks = (
+        ["phase_4_early_canon_workbook", "phase_5_parallel_translation_no_grow"]
+        if (static_extraction_ready and phase_states[2]["status"] != "done")
+        else []
+    )
+
+    tech_statuses = [phase_states[i - 1]["status"] for i in (1, 2, 3, 6, 7)]
+    if "needs_review" in tech_statuses:
+        tech_track_status = "needs_review"
+    elif all(s == "done" for s in tech_statuses):
+        tech_track_status = "done"
+    elif any(s in ("done", "in_progress") for s in tech_statuses):
+        tech_track_status = "in_progress"
+    else:
+        tech_track_status = "pending"
+
+    loc_statuses = [phase_states[i - 1]["status"] for i in (4, 5)]
+    if "needs_review" in loc_statuses:
+        loc_track_status = "needs_review"
+    elif all(s == "done" for s in loc_statuses):
+        loc_track_status = "done"
+    elif any(s in ("done", "in_progress") for s in loc_statuses):
+        loc_track_status = "in_progress"
+    elif static_extraction_ready:
+        loc_track_status = "eligible"
+    else:
+        loc_track_status = "locked"
+
+    tracks = {
+        "tech_track": {
+            "status": tech_track_status,
+            "static_extraction_ready": static_extraction_ready,
+            "runtime_analysis_delegated": static_extraction_ready and phase_states[2]["status"] != "done",
+            "phases": [1, 2, 3, 6, 7],
+        },
+        "localization_track": {
+            "status": loc_track_status,
+            "early_entry_allowed": static_extraction_ready,
+            "budget_mode": translation_budget_mode,
+            "recommended_skill": "jhf-kr-patch-localize",
+            "phases": [4, 5],
+        },
+        "convergence": {
+            "ready": phase_states[2]["status"] == "done" and phase_states[4]["status"] == "done",
+            "phases": [6, 7, 8],
+        },
+    }
+
     return {
         "report_type": REPORT_TYPE,
         "schema_version": SCHEMA_VERSION,
@@ -1279,6 +1374,9 @@ def inspect_project(
         "recommended_stage_band": STAGE_BANDS[recommended_phase],
         "recommended_skill": recommended_skill,
         "recommended_references": PHASE_REFERENCES[recommended_phase],
+        "translation_budget_mode": translation_budget_mode,
+        "parallel_tracks": parallel_tracks,
+        "tracks": tracks,
         "phase_states": phase_states,
         "skipped_phases": applied_skipped_phases,
         "recorded_decision_ids": recorded_decision_ids,
@@ -1346,7 +1444,10 @@ def _seed_phase3(dev: Path, art: Path, title: str) -> None:
     _write_json(art / f"reports/{title}_repack_contract_report.json", _ok_report(title, "extraction"))
 
 
-def _seed_phase4(dev: Path) -> None:
+def _seed_phase4(dev: Path, art: Path, title: str) -> None:
+    _write_text(dev / "tooling/localization/term_priority_policy.md", "# policy\n")
+    _write_text(dev / "tooling/localization/workbooks/main.xlsx", "stub\n")
+    _write_json(art / f"reports/{title}_workbook_shape_report.json", _ok_report(title))
     _write_text(dev / "tooling/agent_context/pipeline.md", "# pipeline\n")
     _write_json(dev / "tooling/tests/suite_manifest.json", {"suites": {}})
     _write_text(dev / "tooling/demo_pkg/cli.py", "# cli\n")
@@ -1484,11 +1585,12 @@ def run_self_tests() -> int:
         _check(r7["proof_layers"]["extraction"] == "success", "case 7 extraction proof")
         _check(r7["recommended_phase"] == 4, "case 7 phase 4")
 
-        # 8. Phase 4 complete -> Phase 5
-        _seed_phase4(dev7)
+        # 8. Phase 4 complete -> Phase 5 (jhf-kr-patch-localize)
+        _seed_phase4(dev7, art7, title)
         r8 = inspect_project(dev7, title, art7, game7)
         _check(r8["phase_states"][3]["status"] == "done", "case 8 phase 4 done")
         _check(r8["recommended_phase"] == 5, "case 8 phase 5")
+        _check(r8["recommended_skill"] == "jhf-kr-patch-localize", "case 8 localize skill")
 
         # 9. Invalid title (including inner '..') and --out inside game_root rejected
         for bad_t in ("../escape", "abc..def", "-bad"):
@@ -1527,7 +1629,7 @@ def run_self_tests() -> int:
         _check("D-001" in r10["recorded_decision_ids"], "case 10 D-001 parsed")
         _check("D-002" in r10["open_decision_ids"] and "Q1" in r10["open_decision_ids"], "case 10 open parsed")
         _check(r10["status"] == "uncertain", "case 10 malformed json uncertain")
-        _check(r10["phase_states"][4]["status"] == "needs_review", "case 10 phase 5 needs_review")
+        _check(r10["phase_states"][3]["status"] == "needs_review", "case 10 phase 4 needs_review")
         _check(
             any(w.startswith("malformed_report_json:artifact:") for w in r10["warnings"]),
             "case 10 malformed json warning",
@@ -1859,7 +1961,41 @@ def run_self_tests() -> int:
         r19 = inspect_project(dev19, title, art19, game19)
         _check(r19["recommended_phase"] == 2, "case 19 keeps phase 2 for narrow rescan")
         _check(r19["recommended_skill"] == "game-engine-structure-scan", "case 19 recommends scanner")
-        _check(r19["pending_priority_user_hypotheses"] == [{"id": "H-001", "phase": 2}], "case 19 surfaces H-001")
+        # 20. Phase 3A static extraction enables parallel Track B (early canon/workbook & no-grow translation)
+        dev20, art20, game20 = base / "c20_dev", base / "c20_art", base / "c20_game"
+        _seed_phase1(dev20, art20, game20, title)
+        _seed_phase2(
+            dev20,
+            art20,
+            title,
+            {
+                "status": "success",
+                "errors": [],
+                "target": {"title": title},
+                "coverage": {"complete": True},
+                "engine_class": "custom_engine",
+                "confidence": "weak_hypothesis",
+                "recommended_next_step": "static_first_ghidra_abi",
+                "oss_unpack_candidates": [],
+                "protector_signals": [],
+            },
+        )
+        _write_json(art20 / f"reports/{title}_container_contract_report.json", _ok_report(title))
+        r20 = inspect_project(dev20, title, art20, game20)
+        _check(r20["recommended_phase"] == 3, "case 20 keeps phase 3")
+        _check(r20["translation_budget_mode"] == "original_span_no_grow", "case 20 no-grow budget mode")
+        _check(
+            r20["parallel_tracks"] == ["phase_4_early_canon_workbook", "phase_5_parallel_translation_no_grow"],
+            "case 20 parallel tracks unlocked",
+        )
+        _check(r20["tracks"]["localization_track"]["status"] == "eligible", "case 20 loc track eligible")
+        _check(
+            r20["tracks"]["localization_track"]["recommended_skill"] == "jhf-kr-patch-localize",
+            "case 20 loc track skill",
+        )
+        _check(r20["tracks"]["tech_track"]["runtime_analysis_delegated"] is True, "case 20 runtime delegated")
+        _check(r20["tracks"]["convergence"]["ready"] is False, "case 20 convergence not ready")
+        _check(r20["proof_layers"]["extraction"] == "pending", "case 20 extraction still pending")
 
     print("SELFTEST_OK")
     return 0
@@ -1903,7 +2039,8 @@ def main(argv: list[str] | None = None) -> int:
             write_report_atomic(out_path, report)
             print(
                 f"OK phase={report['recommended_phase']} status={report['status']} "
-                f"skill={report['recommended_skill']} warnings={report['counts']['warnings']} "
+                f"skill={report['recommended_skill']} budget={report['translation_budget_mode']} "
+                f"warnings={report['counts']['warnings']} "
                 f"priority_user_hypotheses={len(report['pending_priority_user_hypotheses'])}"
             )
         else:

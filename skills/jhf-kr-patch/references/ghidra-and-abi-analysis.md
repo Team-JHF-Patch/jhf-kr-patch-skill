@@ -23,6 +23,8 @@
 - **Windows-native 실행**: 확장자 없는 POSIX `.sh` 래퍼를 Windows에서 직접 호출하지 않고 Python 래퍼나 네이티브 `.exe` 진입점을 사용한다.
 - **Anchor 우선순위**: 폰트/렌더 -> 스크립트 브리지 -> 파일 및 정적 데이터 -> UI/텍스트 API 문자열 순으로 anchor를 수집한다(일반 예시: 문자열 렌더러, 스크립트 커맨드 디스패처, 텍스트 로더/getter; 실제 심볼명은 타깃에서 직접 확인한다).
   - 첫 런타임 탐침 후보는 render나 font가 아니라 로더/file-owner와 스크립트 브리지로 좁힌다.
+- **긴 정적 탐색 시 컨텍스트 절약(권장)**: 거대 export·디컴파일 전문은 `<artifact_dir>`에 두고 로컬 필터로 후보 함수 슬라이스(1~3개)만 컨텍스트에 올린다. 서브목표(로더·디스패처·ABI 등) 1건이 닫힐 때마다 `evidence_packet`과 `session_boot.md`에 중간 플러시한다.
+- **Phase 3A -> 3B / Phase 4 병행 경계**: 정적 분석(3A)으로 대사 추출이 완료되면 런타임 호출 구조 분석(3B, 모델·사용자 판단 위임)과 병행해 캐논·워크북 생성(Phase 4) 및 원본 바이트 제약(`original_span_no_grow`) 내 번역(Phase 5)에 조기 진입할 수 있다.
 
 ## Decompiler vs Disassembly ABI 교차 검증 프로토콜
 

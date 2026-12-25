@@ -20,18 +20,20 @@ updated: YYYY-MM-DD
 - `next_human_gate`: `<none|gate 설명>`
 - `recommended_skill`: `jhf-kr-patch-guide`
 - `last_inspection_report`: `artifact:reports/<title>_guide_inspection.json`
+- `translation_budget_mode`: `not_ready` (`not_ready|original_span_no_grow|profile_verified_budget`)
+- `parallel_tracks`: `[]`
 
 ## Phase Progress (1~8)
 
 | Phase | 이름 | 대응 Stage | 상태 | 근거 산출물 (`root_kind:rel_path`) | Exit Gate |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 환경·경로·안전 | pre-Stage | pending | | 루트 분리, `source_lock`, 순정 봉인 또는 미확인 명시, readiness 확인 |
-| 2 | 리서치·트리아지 | pre-Stage | pending | | 스캔 완료(`coverage.complete=true`), OSS 1차 평가, `<title>_profile.json` |
-| 3 | Ghidra/ABI·컨테이너·표면 | pre-Stage | pending | | evidence packet, 100% decode/no-op, ABI/표면 가설 분리 |
-| 4 | CLI·리포트 | Stage 0 | pending | | 단일 패치 CLI 골격, `pipeline.md`, `suite_manifest.json` |
-| 5 | 워크북·캐논·승격 | Stage 1 | pending | | `term_priority_policy.md`, 워크북 shape, `glyph_registry`(해당 시), preflight |
-| 6 | 폰트·런처·훅 | Stage 2~3 | pending | | font coverage, 런처/런타임 계약 검증 |
-| 7 | 봉인 빌드·격리 배포·안정화 | Stage 2~4 | pending | | `build_plan.json`, `source_provenance.json`, 회귀 매트릭스, 격리 배포 검증 |
+| 1 | 환경·경로·안전 | pre-Stage | pending | | 루트 비중첩, `source_lock`, 순정 봉인 또는 미확인 명시, readiness 확인 |
+| 2 | 구조 스캔·OSS 리서치·트리아지 | pre-Stage | pending | | 스캔 완료(`coverage.complete=true`), OSS 1차 평가, `<title>_profile.json` |
+| 3 | 3A 정적·추출 / 3B 런타임 위임 | pre-Stage | pending | | 3A 추출·no-op 확인(완료 시 트랙 B 해금), 3B 호출 구조는 모델·사용자 위임 |
+| 4 | 캐논·워크북 생성·CLI 골격 | Stage 0~1 | pending | | `term_priority_policy.md`, 워크북, shape 리포트, `suite_manifest.json`, CLI 골격 |
+| 5 | 번역 채우기·윤문·검수·승격 | Stage 1 | pending | | `jhf-kr-patch-localize` 기준 `draft`->사람 `reviewed`, `preflight`(미해명 시 `no-grow`) |
+| 6 | 인게임 적용·빌드 (폰트·런처·훅) | Stage 2~4 | pending | | `font_coverage`, 런처, `build_plan`, `source_provenance`, 격리 배포 검증 |
+| 7 | 안정화 | Stage 3~4 | pending | | 회귀 8축 매트릭스, 단일 변수 보수, 6단 복구 proof |
 | 8 | 릴리즈·L4 proof·핸드오프 | Stage 5T~7P | pending | | Gate 1/2 승인, 패키지 검증, `A1~E5` audit, same-run L4 기록 |
 
 허용 상태: `pending` | `in_progress` | `needs_review` | `done` | `skipped` (`skipped`는 중도 도입 등 합의된 건너뜀이며 proof 완료로 간주하지 않는다).

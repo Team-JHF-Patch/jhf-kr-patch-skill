@@ -1,0 +1,4 @@
+interface:
+  display_name: "JHF KR Patch Localize"
+  short_description: "Interactive canon, voice, translation, and review policy skill"
+  default_prompt: "Use $jhf-kr-patch-localize to collect proper nouns and character relationships, interactively refine canon and speaker voice, and polish translations under byte-budget and review policies."

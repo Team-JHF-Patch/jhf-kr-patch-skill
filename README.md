@@ -53,33 +53,34 @@ PC와 레거시 게임의 한국어 패치를 진행할 때 반복되는 엔진 
 
 | 스킬 | 역할 |
 | --- | --- |
-| `jhf-kr-patch` | 메인 진입점입니다. 경로 비의존 규칙, 분석 원칙, 안전 게이트, 16개 레퍼런스 라우팅을 안내합니다. |
-| `jhf-kr-patch-guide` | 대화형 단계별 가이드입니다. 동봉 상태 점검기(`skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py`)로 현재 산출물을 읽기 전용 점검하고, 열린 결정만 라운드별로 인터뷰해 상태 문서와 스캐폴딩을 갱신합니다. |
+| `jhf-kr-patch` | 메인 진입점입니다. 경로 비의존 규칙, 분석 원칙, 안전 게이트, 16개 레퍼런스 라우팅, 2-트랙 병행 전환을 안내합니다. |
+| `jhf-kr-patch-guide` | 대화형 단계별 가이드입니다. 동봉 상태 점검기(`skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py`)로 현재 산출물과 2-트랙 상태를 읽기 전용 점검하고, 열린 결정만 라운드별로 인터뷰해 상태 문서와 스캐폴딩을 갱신합니다. |
+| `jhf-kr-patch-localize` | 번역 트랙 전용 정책 스킬입니다. Ghidra·런처 문맥을 분리한 채 고유명사·인물 관계 수집으로 캐논을 생성하고 인물 간 관계와 말투를 대화형으로 다듬으며, 용어 정책, 제어코드 무결성, 원본 바이트 제약(`no-grow`)과 사람 검수 권위 규칙을 적용합니다. |
 | `game-engine-structure-scan` | 동봉 스캐너(`skills/game-engine-structure-scan/scripts/scan_game_structure.py`)로 게임 폴더를 읽기 전용으로 훑어 PE, 패커·프로텍터, 엔진 30종과 미들웨어 5종 시그니처, 컨테이너와 압축 형식을 감지하고 JSON 리포트를 만듭니다. |
 | `game-engine-deep-research` | 감지된 기성·레트로 엔진이나 실행 가능한 알려진 압축·패커·미들웨어에 대해 사전 감사와 사용자 동의 아래 외부 OSS 도구로 1차 추출과 해제를 시도합니다. |
 
 ## 작업 흐름
 
-1. 신규 착수나 현재 위치 확인이 필요하면 `jhf-kr-patch-guide`로 산출물 상태를 점검하고 결정 사항을 기록하며 단계별 스캐폴딩을 시작합니다.
+1. 신규 착수나 현재 위치 확인이 필요하면 `jhf-kr-patch-guide`로 산출물 상태를 점검하고 결정·가설·동의를 기록하며 스캐폴딩을 시작합니다.
 2. `game-engine-structure-scan`으로 게임 폴더를 읽기 전용 스캔해 실행 파일, 패킹 여부, 엔진 후보, 컨테이너 구조를 정리합니다.
 3. 기성 엔진이나 알려진 포맷이 잡히면 `game-engine-deep-research`에서 외부 OSS 도구를 사전 감사하고 사용자 동의를 받아 1차 추출을 시도합니다.
-4. 자체 엔진이거나 미해결 구조가 남으면 스캐너가 생성한 Ghidra 시드 힌트를 출발점으로 정적 분석, 컨테이너 분석, 인코딩과 폰트 설계를 이어 갑니다.
-5. 구조가 확정되면 프로젝트 저장소 안에 격리된 워크북, 빌드, 런처, 배포, 릴리즈 파이프라인을 구성합니다.
+4. 자체 엔진이거나 미해결 구조가 남으면 Ghidra 정적 분석·추출(Phase 3A)까지 스캐폴딩하고, 프로젝트별 차이가 큰 런타임 대사 호출 구조 분석(Phase 3B)은 모델·사용자 판단에 위임합니다.
+5. 정적 추출이 완료되면 3B와 병행해 `jhf-kr-patch-localize`로 캐논·워크북 생성(Phase 4)과 번역 채우기·윤문·검수(Phase 5, 호출 구조 미해명 시 원본 글자수·바이트 제약 내)를 진행하고, 이후 인게임 적용·빌드(런처 포함, Phase 6) -> 안정화(Phase 7) -> 릴리즈(Phase 8)로 합류합니다.
 
 ## 레퍼런스
 
-`skills/jhf-kr-patch/references/` 아래 16개 문서를 8단계 흐름에 맞춰 배치했습니다.
+`skills/jhf-kr-patch/references/` 아래 16개 문서를 8단계 2-트랙 흐름에 맞춰 배치했습니다.
 
 | 단계 | 문서 |
 | --- | --- |
 | 1. 환경·안전 | [`workspace-and-path-contract.md`](skills/jhf-kr-patch/references/workspace-and-path-contract.md), [`evidence-and-safety-gates.md`](skills/jhf-kr-patch/references/evidence-and-safety-gates.md) |
-| 2. 리서치·트리아지 | [`skill-and-tool-research.md`](skills/jhf-kr-patch/references/skill-and-tool-research.md), [`engine-triage-and-profile.md`](skills/jhf-kr-patch/references/engine-triage-and-profile.md) |
-| 3. 기술 분석 | [`ghidra-and-abi-analysis.md`](skills/jhf-kr-patch/references/ghidra-and-abi-analysis.md), [`container-and-repack-analysis.md`](skills/jhf-kr-patch/references/container-and-repack-analysis.md), [`surface-and-runtime-ownership.md`](skills/jhf-kr-patch/references/surface-and-runtime-ownership.md) |
+| 2. 스캔·리서치·트리아지 | [`skill-and-tool-research.md`](skills/jhf-kr-patch/references/skill-and-tool-research.md), [`engine-triage-and-profile.md`](skills/jhf-kr-patch/references/engine-triage-and-profile.md) |
+| 3A. 정적 분석·추출 | [`ghidra-and-abi-analysis.md`](skills/jhf-kr-patch/references/ghidra-and-abi-analysis.md), [`container-and-repack-analysis.md`](skills/jhf-kr-patch/references/container-and-repack-analysis.md) |
+| 3B. 런타임 분석(위임) | [`surface-and-runtime-ownership.md`](skills/jhf-kr-patch/references/surface-and-runtime-ownership.md) |
 | 3·6. 인코딩·폰트 | [`encoding-and-font-analysis.md`](skills/jhf-kr-patch/references/encoding-and-font-analysis.md) |
-| 4. 파이프라인 | [`pipeline-architecture.md`](skills/jhf-kr-patch/references/pipeline-architecture.md), [`report-contracts.md`](skills/jhf-kr-patch/references/report-contracts.md) |
-| 5. 워크북·캐논 | [`workbook-and-promotion.md`](skills/jhf-kr-patch/references/workbook-and-promotion.md), [`canon-and-translation-quality.md`](skills/jhf-kr-patch/references/canon-and-translation-quality.md) |
-| 6. 런처·훅 | [`launcher-and-runtime-hook.md`](skills/jhf-kr-patch/references/launcher-and-runtime-hook.md) |
-| 7. 빌드·배포·안정화 | [`build-deploy-and-verify.md`](skills/jhf-kr-patch/references/build-deploy-and-verify.md), [`troubleshooting-and-repair.md`](skills/jhf-kr-patch/references/troubleshooting-and-repair.md) |
+| 4. 캐논·워크북·CLI | [`canon-and-translation-quality.md`](skills/jhf-kr-patch/references/canon-and-translation-quality.md), [`workbook-and-promotion.md`](skills/jhf-kr-patch/references/workbook-and-promotion.md), [`pipeline-architecture.md`](skills/jhf-kr-patch/references/pipeline-architecture.md), [`report-contracts.md`](skills/jhf-kr-patch/references/report-contracts.md) |
+| 6. 적용·빌드·런처·훅 | [`launcher-and-runtime-hook.md`](skills/jhf-kr-patch/references/launcher-and-runtime-hook.md), [`build-deploy-and-verify.md`](skills/jhf-kr-patch/references/build-deploy-and-verify.md) |
+| 7. 안정화 | [`troubleshooting-and-repair.md`](skills/jhf-kr-patch/references/troubleshooting-and-repair.md) |
 | 8. 릴리즈·인계 | [`release-and-handoff.md`](skills/jhf-kr-patch/references/release-and-handoff.md) |
 
 ## 유의사항

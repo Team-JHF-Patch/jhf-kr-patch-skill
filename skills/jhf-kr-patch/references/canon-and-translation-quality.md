@@ -52,6 +52,12 @@
 - **영창, 주문, 강조 대사 보존**: 원문의 반복 및 강조 수사 구조, 1인칭 강조, 느낌표와 물음표 반복 강도를 임의로 축약하지 않는다. 바이트 초과 시 개행과 줄 분리를 우선하고 삭제는 최후 수단으로 둔다.
 - **사람 교차검수 권위**: 사용자가 확정한 교차검수 결과(wording, 구두점, 고유명사, voice)는 근거와 명시 합의 없이 되돌리지 않는다.
 
+## 조기 착수·분석 병행 번역 및 검수 흐름
+
+- **조기 착수**: 정적 분석(Phase 3A)에서 대사 추출과 `stable_id` 식별이 완료되면, 런타임 호출 구조 해명(Phase 3B) 완료를 기다리지 않고 캐논과 워크북을 먼저 생성해 번역 채우기·검수를 병행할 수 있다.
+- **미해명 표면의 원본 제약 (`no-grow`)**: 호출 구조나 `growth_supported`가 완전히 해명되지 않은 표면은 `encoding-and-font-analysis.md`의 고정 폭·원본 글자수/바이트 제약(`translation_budget_mode: original_span_no_grow`) 안에서 보수적으로 번역한다. 초과 시 자동 절단하지 않고 `abbrev_candidate`를 병기하거나 `needs_budget`으로 보류하며, 해명 완료 후 확장 가능 표면만 `profile_verified_budget` 기준으로 재평가한다.
+- **번역·윤문·검수 실행**: 번역 트랙에서는 전용 정책 스킬 `jhf-kr-patch-localize`가 추출 대사에서 고유명사·인물 쌍 근거를 수집해 캐논 초안을 만들고, 인물 간 관계·호칭·말투를 대화형으로 다듬어 `approved` 확정한 뒤 초벌(`draft`) -> 기계 점검 -> 사람 교차검수(`reviewed`) -> 정본 승격(`preflight -> prepare-promotion -> promote`) 순으로 진행한다.
+
 ## 번역 Row 상태 및 품질 Gate
 
 행 상태: `untranslated` | `draft` | `needs_context` | `needs_canon` | `needs_budget` | `reviewed` | `blocked` | `reference_only`. 커스텀 글리프 레지스트리가 필요한 타이틀은 최초 시딩 전 `blocked`와 `review_notes: needs_glyph_registry`로 둔다.

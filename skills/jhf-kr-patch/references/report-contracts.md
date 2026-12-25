@@ -106,7 +106,9 @@
 
 - `inspection_roots`: `dev`, `artifact`, `game`의 주입 여부(`provided` | `default_dev_analysis_out` | `not_provided`). 루트 자체는 `inputs: []`로 둔다.
 - `recommended_phase`, `recommended_stage_band`, `recommended_skill`, `recommended_references`: 가장 이른 미완료 Phase 기준 권장 다음 행동.
-- `phase_states`: Phase 1~8별 `status`(`pending` | `in_progress` | `needs_review` | `done` | `skipped`), `present_artifacts`, `missing_artifacts`, `notes`(`verify_user_hypothesis_first:<id>` 포함 가능).
+- `phase_states`: Phase 1~8별 `status`(`pending` | `in_progress` | `needs_review` | `done` | `skipped`), `present_artifacts`, `missing_artifacts`, `notes`(`verify_user_hypothesis_first:<id>`, `runtime_analysis_delegated_to_model_and_user`, `early_canon_workbook_and_no_grow_translation_available` 포함 가능).
+- `tracks`: 2-트랙 병행+합류 상태(`tech_track`: `status`/`static_extraction_ready`/`runtime_analysis_delegated`/`phases`, `localization_track`: `status`/`early_entry_allowed`/`budget_mode`/`recommended_skill`/`phases`, `convergence`: `ready`/`phases`).
+- `parallel_tracks`, `translation_budget_mode`(`not_ready` | `original_span_no_grow` | `profile_verified_budget`): Phase 3A 정적 추출 완료 시 Phase 3B 런타임 위임과 Phase 4~5 조기·병행 착수 신호.
 - `skipped_phases`, `recorded_decision_ids`, `open_decision_ids`, `unverified_hypothesis_ids`, `priority_user_hypotheses`, `pending_priority_user_hypotheses`, `missing_scaffolds`, `scan_summary`: `<title>_guide_state.md`의 실제 적용된 건너뜀, `D-xxx` 결정, `Hypotheses & Verification`(`H-xxx` 미검증·사용자 우선 검증 가설; 구 `User Claims & Hypotheses` 6열 표 하위 호환)과 enum 화이트리스트 기반 스캔 요약.
 - `advisory_warnings`: `protector_signals_present`처럼 즉시 차단(`uncertain`)이 아닌 지속 주의 경고.
 - 결과·증명 판정 불변식: JSON 결과 리포트는 `status == "success"`, `errors` 공란, `target.title` 일치(제공 시)를 모두 만족할 때만 유효하다. `proof_layers`의 `extraction`/`build_apply`/`package_release`는 해당 원본 리포트가 `success`를 증명할 때만 승격하며, `runtime_memory`/`runtime_visible`은 항상 `"pending"`을 유지한다.
