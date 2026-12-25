@@ -51,7 +51,7 @@
 | 슬롯 크기에 딱 맞는 번역이 깨지거나 뒤 필드 오염 | 고정폭 슬롯 **인코딩별 종단 바이트(`1B`/`2B`)·메타데이터 자리 부족** | 일반화 예산식 검사 및 축약/별도 확장 분기(`encoding-and-font-analysis.md`) |
 | 인게임 문자열 바이트는 맞는데 화면이 깨져 나옴 | 커스텀 글리프 레지스트리 엔진에 **raw CP949** 주입 또는 공백 패딩 변종 키 누락 | provenance 세대 결속(`runtime_argument`/`loaded_module_memory`)·exact old-key family 확인 |
 | 스크립트 수정 후 대규모 크래시·예기치 않은 회귀 | 광역 `Script` 아카이브 통짜 교체 또는 상시 startup watcher 기본 활성화 | 광역 교체·상시 watcher 금지, 검증된 좁은 owner 경로로 축소 |
-| Windows CLI/도구 오탐·오류 | PowerShell 한글 깨짐(`python -X utf8` 미사용), UTF-8 모드 Python에서 비-UTF-8 로케일(예: CP949/OEM) `tasklist` 출력 디코딩 오류, `rg` exit 1을 오류로 오인(no-match), 확장자 없는 POSIX shebang 직접 실행, Ghidra EXE/DLL stem 충돌 | 파일 기반/UTF-8 Python, `tasklist` OEM/MBCS 폴백(디코딩 실패 시 `STOPPED` 오판 금지·fail-closed), `rg` exit 1 해석, 네이티브 `.exe` 사용, full-filename export 라벨 |
+| Windows CLI/도구 오탐·오류 | PowerShell 한글 깨짐(`python -X utf8` 미사용); UTF-8 모드 Python의 비-UTF-8 로케일(예: CP949/OEM) `tasklist` 출력 디코딩 오류; `rg` exit 1을 오류로 오인(no-match); 확장자 없는 POSIX shebang 직접 실행; Ghidra EXE/DLL stem 충돌 | 파일 기반/UTF-8 Python, `tasklist` OEM/MBCS 폴백(디코딩 실패 시 `STOPPED` 오판 금지, fail-closed), `rg` exit 1 해석, 네이티브 `.exe` 사용, full-filename export 라벨 |
 
 ## 금지
 
@@ -60,5 +60,5 @@
 
 ## 다음 단계
 
-- **빌드·배포·회귀 매트릭스 재검증** → `build-deploy-and-verify.md`
-- **릴리즈·유지보수·핸드오프 기록** → `release-and-handoff.md`
+- **빌드, 배포, 회귀 매트릭스 재검증** -> `build-deploy-and-verify.md`
+- **릴리즈, 유지보수, 핸드오프 기록** -> `release-and-handoff.md`

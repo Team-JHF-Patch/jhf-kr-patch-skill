@@ -43,8 +43,8 @@ header / version / footer / entry table
 | 분할 엔트로피 (`header` 높음, `tail` 낮음) | `header >= 7.0`, `tail < 5.8` | 압축·암호화 payload + 꼬리 평문 인덱스 (`compressed_payload_plus_plain_footer_index`) |
 | 분할 엔트로피 (`body` 낮음, `tail` 높음) | `body < 5.8`, `tail >= 7.0` | 평문 본문 + 꼬리 고엔트로피 영역 (`plain_body_plus_high_entropy_tail`) |
 | 분할 엔트로피 (전체 높음/낮음) | `header`·`body` 모두 `>= 7.5` / `header`·`body` 모두 `< 5.8` | 전체 암호화·압축(`whole_file_encrypted_or_compressed`) / 비압축·고정 레코드 묶음(`uncompressed_or_structured_pack`) |
-| 임베디드 압축 (`embedded_compression`) | `zlib_stream_verified`(EOF까지 해제 `>= 16B`), `zlib_prefix_decoded`(잘린 스트림 앞 `>= 64B` 해제), `gzip_member`(실제 해제 `>= 16B`), `bzip2_stream`(`BZh[1-9]` + `1AY&SY` 블록 매직), `lz4_frame`, `zstd_frame`, `xz_stream`, `zip_local`, `ms_cab`, `installshield_cab`, `ms_szdd`, `ms_kwaj`, `lha_method_tag`(`-lh1-`, `-lh4-`~`-lh7-`) | offset 0이 아닌 커스텀 헤더 뒤 압축 스트림 존재 확인(`zlib_scan_capped` 포함, 외부 컨테이너 동일 offset 0 매직 제외) -> `offzip`/단일 청크 추출 시험 |
-| 난독화 힌트 (`obfuscation_hints`) | `dominant_byte_stat`은 통계로만 기본 기록. 비-평문 바이너리(표본 `>= 1024B`, 최빈 바이트 `!= 0` & 비율 `>= 0.15`)에서 해당 바이트 XOR 복호 시 알려진 매직 출현·ASCII 파일명 `>= 2`건 증가·가독 비율 급상승 중 하나가 성립할 때만 기록 | 단일 바이트 XOR 의심 (`single_byte_xor_suspect`) |
+| 임베디드 압축 (`embedded_compression`) | `zlib_stream_verified`(EOF까지 해제 `>= 16B`), `zlib_prefix_decoded`(잘린 스트림 앞 `>= 64B` 해제), `gzip_member`(실제 해제 `>= 16B`), `bzip2_stream`(`BZh[1-9]` + `1AY&SY` 블록 매직), `lz4_frame`, `zstd_frame`, `xz_stream`, `zip_local`, `ms_cab`, `installshield_cab`, `ms_szdd`, `ms_kwaj`, `lha_method_tag`(`-lh1-`, `-lh4-`~`-lh7-`) | offset 0 이후 커스텀 헤더 뒤 압축 스트림 존재(`zlib_scan_capped` 포함, 외부 컨테이너 동일 offset 0 매직 제외) -> `offzip` 또는 단일 청크 추출 시험 |
+| 난독화 힌트 (`obfuscation_hints`) | `dominant_byte_stat`은 통계로만 기록한다. 비-평문 바이너리(표본 `>= 1024B`, 최빈 바이트 `!= 0` & 비율 `>= 0.15`)에서 해당 바이트 XOR 복호 시 알려진 매직 출현, ASCII 파일명 `>= 2`건 증가, 가독 비율 급상승 중 하나가 성립할 때만 기록한다. | 단일 바이트 XOR 의심 (`single_byte_xor_suspect`) |
 | 인덱스·PE 오버레이 (`index_hints`, `overlay_size`) | 소형 파일 중복 방지가 적용된 앞/끝 ASCII 파일명 패턴 수, `<4I` 파일 크기 이내 값, Authenticode 서명을 제외한 PE 오버레이(`overlay_size > 0`, `overlay_magic`) | 엔트리 테이블·스트라이드 역추적 또는 실행파일 내장 아카이브 분리 |
 
 ## 100% Read-Only Decode 및 No-Op Round-Trip 게이트
@@ -64,7 +64,7 @@ header / version / footer / entry table
 1. **매니페스트 로드, 좌표별 Dedupe, 부분 중첩 차단**:
    - 논리 좌표 키는 `(rel_path, entry_id, data_offset, span)`을 사용한다. 이 키로 물리 아카이브와 다단 컨테이너 내부의 엔트리 및 청크 계층을 구분해야 한다. 단일 평면 파일은 `entry_id=""`로 두고 오프셋 기준을 명시한다.
    - 완전 일치(`exact duplicate`): 같은 좌표와 같은 치환값만 1회 쓰기로 dedupe한다. 같은 좌표에 다른 치환값이 오면 즉시 fail-closed 중단한다.
-   - 물리 출력 버퍼 검사 및 부분 중첩 차단: 실제 쓰기 전에 같은 물리 출력 버퍼에 매핑된 모든 구간을 `entry_id`와 무관하게 비교한다. 상이 엔트리 간 공유나 부분 중첩(`partial/nested overlap`)을 찾고, 공유 구간은 명시적으로 검증된 동일 치환만 허용한다. 물리 매핑, 원본 경계, 기대 바이트, 쓰기 범위 중 하나라도 미확인인 항목은 즉시 fail-closed 중단한다.
+   - 물리 출력 버퍼 검사 및 부분 중첩 차단: 실제 쓰기 전에 같은 물리 출력 버퍼에 매핑된 모든 구간을 `entry_id`와 무관하게 비교한다. 서로 다른 엔트리 간 공유나 부분 중첩(`partial/nested overlap`)을 찾고, 공유 구간은 명시적으로 검증된 동일 치환만 허용한다. 물리 매핑, 원본 경계, 기대 바이트, 쓰기 범위 중 하나라도 미확인인 항목은 즉시 fail-closed 중단한다.
 2. **인코딩 및 예산 통과, 빈 결과 차단**:
    - 변환, 종단 바이트, 포인터 재계산 규칙은 `encoding-and-font-analysis.md`를 따른다.
    - 인코더가 실패 상태나 빈 바이트를 반환하면 후보 파일을 디스크에 쓰지 않고 `all_ok=False`와 실패 상태를 리포트에 남긴다.
@@ -73,7 +73,7 @@ header / version / footer / entry table
    - dedupe 정합성 혼선을 막기 위해 `manifest_row_count`(매칭 워크북 행 수), `unique_write_span_count`(dedupe 후 고유 쓰기 스팬 수), `changed_entry_count`(변경 엔트리 수)를 따로 기록한다.
 4. **재디코드 내용 및 비변경 영역 검증**:
    - 생성된 아카이브를 즉시 다시 read-only 디코드해 `header`, `footer`, `checksum`, `entry_count`를 확인한다.
-   - 변경 대상으로 지정한 모든 `stable_id`와 스팬의 재디코드 결과 일치와 비변경 엔트리 및 인접 레코드의 논리 payload 무변경 보존을 함께 검증해 JSON 리포트로 남긴다.
+   - 변경 대상으로 지정한 모든 `stable_id`와 스팬의 재디코드 결과 일치를 확인한다. 비변경 엔트리와 인접 레코드의 논리 payload가 그대로 보존됐는지도 함께 검증해 JSON 리포트로 남긴다.
    - 빈 공식 워크북 `no-op`(`byte-identical`), 강제 rebuild round-trip(`contract-equivalent`, 허용 포맷 한정 및 payload 일치 포함), 번역 리팩 입력(재디코드 내용 검증) 기준을 구분해 판정한다.
 5. **스테이지 apply -> restore 해시 대조**:
    - `<game_root>`가 아닌 `<artifact_dir>/stage/`에서 적용 후 복원한다. 복원된 파일 SHA-256이 0단계 원본 해시와 정확히 일치하는지 검증한다.

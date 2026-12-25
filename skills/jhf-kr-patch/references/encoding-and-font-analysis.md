@@ -4,7 +4,7 @@
 
 인코딩 변환 계약, 고정 슬롯 종단 및 메타데이터 포함 바이트 예산, 가변 길이 포인터 전수 재계산, 커스텀 글리프 레지스트리 바이트 provenance 세대 결속, 글리프 레지스트리 시딩 절차, 비트맵 폰트 잔상 및 DPI 품질 게이트를 정의한다.
 
-## 소스→타깃 인코딩 변환 계약
+## 소스 -> 타깃 인코딩 변환 계약
 
 | 계층 | 대표 인코딩 | 규칙 |
 | --- | --- | --- |
@@ -25,8 +25,8 @@ encoded_payload_bytes <= payload_budget_bytes
 
 | 필드 유형 | 예산·처리 계약 |
 | --- | --- |
-| 고정 폭 필드 (fixed-width) | 구조 확정 전 보수적으로 고정 폭 취급. 종단 바이트는 인코딩별로 산정한다(`CP949`/`UTF-8` C 문자열 `1B`, `UTF-16LE` `2B`, 역어셈블리로 증명된 non-NUL 고정길이·길이 접두 필드는 해당 메타데이터 바이트 적용). 입력 값이 `slot_total_bytes`인지 이미 종단 영역을 제외한 `payload_budget_bytes`인지 정규화해 경계값 테스트로 검증한다. |
-| 예산 계층 분리 | **저장 슬롯 예산(`payload_budget_bytes`)**, **원문 바이트 길이(`source_span_bytes`)**, **런타임 exact-map span**, **L4 렌더 가시 폭**을 서로 다른 제약으로 관리한다. `original_span_no_grow` 모드에서는 확인된 `source_span_bytes`와 `payload_budget_bytes` 중 작은 쪽을 적용하며 글자수는 표시 폭 참고값으로 둔다. |
+| 고정 폭 필드 (fixed-width) | 구조 확정 전에는 보수적으로 고정 폭 취급한다. 종단 바이트는 인코딩별로 산정한다(`CP949`/`UTF-8` C 문자열 `1B`, `UTF-16LE` `2B`, 역어셈블리로 증명된 non-NUL 고정길이 및 길이 접두 필드는 해당 메타데이터 바이트 적용). 입력 값이 `slot_total_bytes`인지 종단 영역을 제외한 `payload_budget_bytes`인지 정규화해 경계값 테스트로 검증한다. |
+| 예산 계층 분리 | **저장 슬롯 예산(`payload_budget_bytes`)**, **원문 바이트 길이(`source_span_bytes`)**, **런타임 exact-map span**, **L4 렌더 가시 폭**을 따로 관리한다. `original_span_no_grow` 모드에서는 확인된 `source_span_bytes`와 `payload_budget_bytes` 중 작은 쪽을 적용하며 글자수는 표시 폭 참고값으로 둔다. |
 | 초과 분기 | `abbrev_candidate`가 예산 내이면 적용(노트 기록), 없거나 초과면 `needs_budget` 보류. **자동 절단 절대 금지.** |
 | 가변 길이 필드 (variable-length) | 포인터 테이블 offset·구조(절대/상대/RVA/index)가 확정된 경우에만 모든 포인터를 전수 재계산 후 decode-back으로 각 entry 시작 위치를 확인한다. 미확정이면 가변 팽창 금지(`blocked`). |
 
@@ -80,6 +80,6 @@ encoded_payload_bytes <= payload_budget_bytes
 
 ## 다음 단계
 
-- **단일 패치 CLI·Stage 0~7P 파이프라인** → `pipeline-architecture.md`
-- **Roslyn 결정적 런처·프록시 DLL 훅** → `launcher-and-runtime-hook.md`
-- **워크북 스키마·0-diff·3단계 승격** → `workbook-and-promotion.md`
+- **단일 패치 CLI, Stage 0-7P 파이프라인** -> `pipeline-architecture.md`
+- **Roslyn 결정적 런처, 프록시 DLL 훅** -> `launcher-and-runtime-hook.md`
+- **워크북 스키마, 0-diff, 3단계 승격** -> `workbook-and-promotion.md`

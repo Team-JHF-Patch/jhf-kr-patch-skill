@@ -21,10 +21,10 @@
 - `analyzeHeadless`와 재현 가능한 스크립트 exporter(`ExportAll`, `ExportFunctions`, `ExportStrings`, `ExportCalls`, `ExportSymbols`, `ExportDecompiled` 등)로 functions, strings, imports, xrefs, call graph, decompile 산출물을 같은 명령으로 재생성한다.
 - **full-filename 라벨**: EXE와 DLL의 stem이 같아 출력이 덮어씌워지지 않도록 `binary_name.ext` 전체 파일명을 export 라벨에 포함한다.
 - **Windows-native 실행**: 확장자 없는 POSIX `.sh` 래퍼를 Windows에서 직접 호출하지 않고 Python 래퍼나 네이티브 `.exe` 진입점을 사용한다.
-- **Anchor 우선순위**: 폰트/렌더 -> 스크립트 브리지 -> 파일 및 정적 데이터 -> UI/텍스트 API 문자열 순으로 anchor를 수집한다(일반 예시: 문자열 렌더러, 스크립트 커맨드 디스패처, 텍스트 로더/getter; 실제 심볼명은 타깃에서 직접 확인한다).
+- **Anchor 우선순위**: 폰트/렌더 -> 스크립트 브리지 -> 파일 및 정적 데이터 -> UI/텍스트 API 문자열 순으로 anchor를 수집한다. 일반 예시는 문자열 렌더러, 스크립트 커맨드 디스패처, 텍스트 로더/getter이며 실제 심볼명은 타깃에서 직접 확인한다.
   - 첫 런타임 탐침 후보는 render나 font가 아니라 로더/file-owner와 스크립트 브리지로 좁힌다.
-- **긴 정적 탐색 시 컨텍스트 절약(권장)**: 거대 export·디컴파일 전문은 `<artifact_dir>`에 두고 로컬 필터로 후보 함수 슬라이스(1~3개)만 컨텍스트에 올린다. 서브목표(로더·디스패처·ABI 등) 1건이 닫힐 때마다 `evidence_packet`과 `session_boot.md`에 중간 플러시한다.
-- **Phase 3A -> 3B / Phase 4 병행 경계**: 정적 분석(3A)으로 대사 추출이 완료되면 런타임 호출 구조 분석(3B, 모델·사용자 판단 위임)과 병행해 캐논·워크북 생성(Phase 4) 및 원본 바이트 제약(`original_span_no_grow`) 내 번역(Phase 5)에 조기 진입할 수 있다.
+- **긴 정적 탐색 시 컨텍스트 절약(권장)**: 거대 export와 디컴파일 전문은 `<artifact_dir>`에 둔다. 로컬 필터로 후보 함수 슬라이스(1-3개)만 컨텍스트에 올리고, 서브목표(로더, 디스패처, ABI 등) 1건이 닫힐 때마다 `evidence_packet`과 `session_boot.md`에 중간 플러시한다.
+- **Phase 3A -> 3B / Phase 4 병행 경계**: 정적 분석(3A)으로 대사 추출이 완료되면 런타임 호출 구조 분석(3B, 모델과 사용자 판단 위임)과 병행할 수 있다. 캐논과 워크북 생성(Phase 4), 원본 바이트 제약(`original_span_no_grow`) 내 번역(Phase 5)에 조기 진입한다.
 
 ## Decompiler vs Disassembly ABI 교차 검증 프로토콜
 
@@ -68,10 +68,10 @@ C++ 엔진은 `vptr` 뒤에 실제 문자열 객체를 내장한 외부 래퍼�
 
 5단계 증명:
 1. **SSO 임계값과 분기**: 인라인 버퍼와 힙 포인터 전환 경계(예: 특정 STL 구현의 `capacity < 0x10`)와 shrink 허용 여부를 확인한다. 도달 불가 경로는 분리한다.
-2. **엔진 전용 allocator / delete 소유권 계열 일치**: 외부 DLL의 `malloc`/`free`로 엔진 힙 객체를 해제하지 않는다. 동일 CRT 모듈 여부에 더해 실제 동일 allocator와 `operator delete` 소유권 쌍임을 확인한다.
+2. **엔진 전용 allocator / delete 소유권 계열 일치**: 외부 DLL의 `malloc`/`free`로 엔진 힙 객체를 해제하지 않는다. 동일 CRT 모듈 여부에 더해 실제 동일 allocator와 `operator delete` 소유권 쌍인지 확인한다.
 3. **Self-alias 방어**: 원본 포인터가 현재 destination 활성 바이트 범위 안에 있을 때(`raw assign` 호출 등) 안전하게 우회하는지 확인한다.
 4. **할당 실패 시 예외 원자성**: 재할당 실패(재시도 포함) 시 기존 destination을 유지하는지(`atomic_preserve_original`), empty/SSO로 파괴적 reset 후 재throw하는지(`destructive_reset_then_rethrow`) 판정한다. 후자는 안전 우회 없이 growth를 금지한다.
-5. **하위 소비자 수명(Lifetime)과 무효화**: 모든 소비자가 래퍼 파괴 전에 동기 복사나 토큰화를 마치는지 확인한다. `assign` 이후 기존 내부 포인터, 캐시, 뷰가 무효화되지 않는지도 전수 확인한다. `DLL_PROCESS_DETACH` 시 in-flight quiescence가 증명되지 않았으면 동적 언로드도 `unsafe`다.
+5. **하위 소비자 수명(Lifetime)과 무효화**: 모든 소비자가 래퍼 파괴 전에 동기 복사나 토큰화를 마치는지 확인한다. `assign` 이후 기존 내부 포인터, 캐시, 뷰가 무효화되지 않는지도 전수 확인한다. `DLL_PROCESS_DETACH` 시 in-flight quiescence가 증명되지 않았다면 동적 언로드도 `unsafe`다.
 
 정적 증명은 필요조건일 뿐 충분조건이 아니다. 기본 활성화 전에 경계 길이와 할당 실패 경로의 런타임 검증을 통과해야 한다.
 

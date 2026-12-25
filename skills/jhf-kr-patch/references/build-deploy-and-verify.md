@@ -21,7 +21,7 @@
 6. 명시 플래그 없는 `<game_root>` 변이 거부(guarded live refusal) 확인.
 7. 선택: 아래 비공개 격리 테스트 배포 readback 4종.
 8. 사용자 승인 하의 `<game_root>` 백업·적용·기동·복원(`human live gate`).
-9. `runtime_memory` → `same-run L4 visible` 관측 및 회귀 매트릭스 확인.
+9. `runtime_memory` -> `same-run L4 visible` 관측 및 회귀 매트릭스 확인.
 
 ## 비공개 격리 테스트 배포 패턴
 
@@ -56,19 +56,19 @@
 | `load route` | 새 게임, 구 세이브, 맵/전투 전환, 메뉴 오픈 |
 | `storage neighbor` | 같은 아카이브 엔트리, 압축 청크, 폰트/비트맵 페이지 |
 | `runtime state` | fresh 세이브 vs 구 세이브(save residue), 캐시 초기화 vs 유지 |
-| `restore route` | apply → restore → 재실행 및 원본 해시 일치 |
-| `playthrough path` (`RUNTIME_SMOKE`) | 최소 경로(시작 → 첫 대화 → 메뉴 → 전투 1회 → 저장/불러오기) 통과 + same-run L4 관측 |
+| `restore route` | apply -> restore -> 재실행 및 원본 해시 일치 |
+| `playthrough path` (`RUNTIME_SMOKE`) | 최소 경로(시작 -> 첫 대화 -> 메뉴 -> 전투 1회 -> 저장/불러오기) 통과 + same-run L4 관측 |
 | `text overflow` | 한글 어절 wrap, 수동 개행 제어코드, 텍스트박스 오버플로우 시각 확인 |
 
 결과는 `<artifact_dir>/reports/<title>_regression_matrix.json`에 루트 상대 경로로 기록하고, 누락 축은 사유와 human gate를 명시한다.
 
 ## 금지
 
-- 비공개 소유자 전용 경계를 넘는 원본 게임 사본 공유·재배포나 기존 버전 덮어쓰기(`/MIR`·`/PURGE`).
-- readback 실패 상태에서 비교 원본 스테이징을 삭제하거나 `<temp_root>` 외부 경로를 정리 대상으로 지정.
-- `build`/`verify-package`/readback 통과를 L4 visible 완료로 승격하지 않는다.
+- 비공개 소유자 전용 경계를 넘는 원본 게임 사본 공유나 재배포, 기존 버전 덮어쓰기(`/MIR`, `/PURGE`)를 금지한다.
+- readback 실패 상태에서 비교 원본 스테이징을 삭제하거나 `<temp_root>` 외부 경로를 정리 대상으로 지정하지 않는다.
+- `build`, `verify-package`, readback 통과를 L4 visible 완료로 승격하지 않는다.
 
 ## 다음 단계
 
-- **실패 시 단일 변수 안정화·6단 복구 proof 기준표** → `troubleshooting-and-repair.md`
-- **Stage 5T→7P 릴리즈·유지보수·핸드오프** → `release-and-handoff.md`
+- **실패 시 단일 변수 안정화, 6단 복구 proof 기준표** -> `troubleshooting-and-repair.md`
+- **Stage 5T-7P 릴리즈, 유지보수, 핸드오프** -> `release-and-handoff.md`

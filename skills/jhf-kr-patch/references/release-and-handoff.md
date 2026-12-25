@@ -11,7 +11,7 @@
   - `pipeline.md`나 `<title>_profile.json`에 `release_topology`를 선언했다면 실제 대상과 일치해야 한다. 충돌하거나 불명확하면 `A2` 전에 중단한다.
   - 확정된 토폴로지와 대상 `owner/repo`는 같은 `vN` 안에서 바꾸지 않는다.
 - **`single-repo` (기본)**: 개발 소스와 GitHub Release가 같은 저장소다. 로컬 clean trunk만 사용하며 `A -> B -> C -> E`로 진행한다(`D1~D4`는 `Not applicable`).
-- **`dual-repo` (선택)**: 비공개 `source` 저장소와 별도 공개 `release` 저장소를 분리한다. `source`는 로컬 clean trunk를 유지한다. 공개 `release` 저장소의 모든 공개 릴리즈에서는 `B1/B3` `release/*` 커밋, `C3` `candidate_stage`, `D1~D4` PR rebase merge와 `release_finalize`를 수행한다.
+- **`dual-repo` (선택)**: 비공개 `source` 저장소와 별도 공개 `release` 저장소를 분리한다. `source`는 로컬 clean trunk를 유지한다. 공개 `release` 저장소의 공개 릴리즈에서는 `B1/B3` `release/*` 커밋, `C3` `candidate_stage`, `D1-D4` PR rebase merge, `release_finalize`를 수행한다.
 
 ## Stage 5T -> 7P `source-tag-first` 상태 머신과 `A1~E5` 체크리스트
 
@@ -37,7 +37,7 @@
 - `B2` (공통): `present`이면 직전 pre-release 유무와 관계없이 live latest stable 대비 전체 변경과 preview를 사람이 검토한다. `verified_absent`이면 최초 변경 범위와 preview를 검토한다. 검토 결과는 `evidence-and-safety-gates.md` 동의 템플릿으로 기록한다.
   - preview, 최종 `RELEASE_NOTES.md`, 패키지 내부 노트는 단일 공통 렌더러로 생성한다.
   - 선택적 GFM Markdown 표를 쓸 때는 열 수 불일치, 파이프 이스케이프, 금지어(내부 경로, 민감정보)를 fail-closed 검증한다.
-- `B3`: `single-repo`는 승인본을 `<artifact_dir>/release_plans/<version>/`에 보관하고 릴리즈 완료 전 삭제하거나 덮어쓰지 않는다. `dual-repo`는 `release/*` 브랜치에 커밋한다. 공통적으로 Gate 1 승인 전 `package`를 실행하지 않는다.
+- `B3`: `single-repo`는 승인본을 `<artifact_dir>/release_plans/<version>/`에 보관하고 릴리즈 완료 전 삭제하거나 덮어쓰지 않는다. `dual-repo`는 `release/*` 브랜치에 커밋한다. 양쪽 모두 Gate 1 승인 전에는 `package`를 실행하지 않는다.
 
 ### C. 단일 빌드 및 `Human Gate 2`: 아티팩트와 호환성 검토 (`Stage 5` + `Stage 6`)
 
@@ -47,7 +47,7 @@
   - `single-repo`: `<artifact_dir>/release_candidates/<version>/manifest.json`(`git check-ignore -q` 확인, 릴리즈 완료 전 삭제 금지)에 핵심 5축을 결속한다.
     - 핵심 5축: (1) 버전, 채널, 대상 `owner/repo`, (2) `A3` 태그와 peeled commit, (3) `artifact_id`와 `source_provenance`, (4) 승인 노트와 plan 해시, (5) Stage 6 proof와 ZIP 이름/SHA-256.
   - `dual-repo`: `candidate_stage stage`로 Gate 1 plan/changes와 Stage 6 proof를 공개 `release` 브랜치 후보에 결속한다.
-- `C4`: 사람이 최종 노트, ZIP 내부 노트, 런처 버전, ZIP 이름/크기/SHA-256, 실행 가능 런처를 검토한다. 순환 해시 모순을 막기 위해 ZIP 내부 노트에는 ZIP 자기 자신의 SHA-256을 넣지 않는다.
+- `C4`: 사람이 최종 노트, ZIP 내부 노트, 런처 버전, ZIP 이름, 크기, SHA-256, 실행 가능 런처를 검토한다. 순환 해시 모순을 막기 위해 ZIP 내부 노트에는 ZIP 자기 자신의 SHA-256을 넣지 않는다.
 - `C5`: updater나 검증 로직을 바꿨다면 직전 지원 버전의 실제 metadata와 layout을 기준으로 candidate 조회 및 handoff 호환성을 판정한다.
   - 허용 enum: `passed` | `not_applicable` | `manual_only_approved` | `failed`.
   - `E1` 진입은 `passed`, `not_applicable`, `manual_only_approved`만 허용한다. `failed` 후보는 수동 설치 안내 문구만으로 통과할 수 없다.
@@ -58,9 +58,9 @@
 | --- | --- |
 | `Gate 1` 반려 (외부 `plan / changes / preview`만 변경) | 같은 `vN`·`A3` 태그 유지, 새 revision으로 재생성(이전 승인본 덮어쓰기 금지)하고 `B2`부터 재승인 |
 | `Gate 1` 반려 (태그된 `CHANGELOG`·소스·버전 표기 변경 필요) | 태그 이동 금지, **새 `vN`으로 `A1`부터 재시작** |
-| `Gate 2` 반려 (공개 노트 narrative만 변경) | `C3` manifest 및 `Gate 1·2` 승인을 무효화하고 `B1`부터 재진행; 새 plan으로도 패키지 입력·ZIP SHA-256 불변임을 증명할 때만 기존 ZIP에 재결속, 불가 시 새 `vN` |
+| `Gate 2` 반려 (공개 노트 narrative만 변경) | `C3` manifest 및 `Gate 1`과 `Gate 2` 승인을 무효화하고 `B1`부터 다시 진행한다. 새 plan으로도 패키지 입력과 ZIP SHA-256 불변임을 증명할 때만 기존 ZIP에 재결속하고, 불가하면 새 `vN`으로 진행한다. |
 | `Gate 2` 반려 (패키지 바이트·버전·ZIP 내부 노트 변경 필요) | 기존 `vN` 재사용 금지, **새 `vN`으로 `A1`부터 재시작** |
-| `C2` / `C5` / `E1` / `E3` 실패 | 바이트·결속 결함으로 수정 필요 시 새 `vN`으로 `A1`부터 재시작; 단순 네트워크·전송 오류는 동일 바이트로 재검증(실패 draft는 private 보존) |
+| `C2` / `C5` / `E1` / `E3` 실패 | 바이트나 결속 결함 수정이 필요하면 새 `vN`으로 `A1`부터 다시 시작한다. 단순 네트워크와 전송 오류는 동일 바이트로 재검증하고 실패 draft는 private으로 보존한다. |
 
 ### D. `release` PR 수렴 (`dual-repo` 전용)
 
@@ -80,10 +80,10 @@
 - `E2`: 항상 `draft=true`, `make_latest=false`, API/CLI 전용으로 생성한다(`draft=false` 직행 금지).
   - `single-repo`: `A3` annotated tag 기준.
   - `dual-repo`: `target_commitish`를 `D4` commit SHA로 고정한다. 다른 commit을 가리키는 동일 이름 충돌 태그가 있으면 중단한다.
-  - 생성 직후 API로 원격 상태(`owner/repo`, `release_id`, 태그/peeled commit, `draft`, `prerelease`, 본문 해시, 전체 asset ID/이름/크기/digest, `baseline_state`)를 봉인한다. 불일치 시 공개하지 않는다.
+  - 생성 직후 API로 원격 상태를 봉인하며 불일치 시 공개하지 않는다. 봉인 항목은 `owner/repo`, `release_id`, 태그/peeled commit, `draft`, `prerelease`, 본문 해시, 전체 asset ID/이름/크기/digest, `baseline_state`다.
 - `E3`: 같은 자격증명으로 private asset을 인증 재다운로드해 SHA-256, `packaged backend`, restore closure를 재검증한다.
 - `E4`: 별도 명시 공개 요청(`approval_span: batch` 제외)을 확인한다.
-  - publish 직전에 `E2`에서 봉인한 동일 스키마(`owner/repo`, `release_id`, 태그/peeled commit, `draft`, `prerelease`, 본문 해시, 전체 asset ID/이름/크기/digest, `baseline_state`)를 재대조해 일치할 때만 기존 exact draft를 `publish`한다.
+  - publish 직전에 `E2`에서 봉인한 동일 스키마를 재대조해 일치할 때만 기존 exact draft를 `publish`한다. 대조 항목은 `owner/repo`, `release_id`, 태그/peeled commit, `draft`, `prerelease`, 본문 해시, 전체 asset ID/이름/크기/digest, `baseline_state`다.
   - `stable`: `draft=false, prerelease=false, make_latest=true`.
   - `pre-release`: `draft=false, prerelease=true, make_latest=false`.
   - pre asset 재사용과 2차 빌드는 금지한다.
@@ -136,9 +136,9 @@ Evidence: <A3 tag/commit|plan hash|ZIP sha|release/asset id>
 2. 변경 결과별로 분기한다.
    - 무변경: 기존 apply와 restore를 유지한다.
    - 변경 + 재추출 가능: 재추출, `stable_id` 재매핑(변경 행 `needs_context` 회귀), 재빌드를 수행한다.
-   - 재추출 불가 또는 구조 변경: 적용 불가를 안내한다. 부분 복원은 별도 명시 모드와 사용자 동의가 있을 때만 `patched_sha256` 일치 파일에 한해 수행하며, 업데이트가 덮어쓴 파일은 플랫폼 무결성 검사를 안내한다.
+   - 재추출 불가 또는 구조 변경: 적용 불가를 안내한다. 부분 복원은 별도 명시 모드와 사용자 동의가 있을 때만 `patched_sha256` 일치 파일에 한해 수행한다. 업데이트가 덮어쓴 파일은 플랫폼 무결성 검사를 안내한다.
 3. 해시가 달라진 파일에 구버전 패치를 그대로 적용하지 않는다.
-4. **저장소/조직 이전(Transfer)**: 단일 정책 파일, 런처 업데이터, 가드의 `owner/repo`를 일괄 갱신한다. 구 소유자 계정 보유와 구 슬러그 비움(`301` 리다이렉트 유지 및 선점 방지)을 확인한다. 업데이터는 다운로드 SHA-256 대조를 필수로 수행하며, 가능하면 저장소 ID와 서명 검증을 권장한다.
+4. **저장소 또는 조직 이전(Transfer)**: 단일 정책 파일, 런처 업데이터, 가드의 `owner/repo`를 일괄 갱신한다. 구 소유자 계정 보유와 구 슬러그 비움(`301` 리다이렉트 유지 및 선점 방지)을 확인한다. 업데이터는 다운로드 SHA-256 대조를 필수로 수행하며 가능하면 저장소 ID와 서명 검증을 권장한다.
 
 ## 핸드오프 (Repo-Local)
 

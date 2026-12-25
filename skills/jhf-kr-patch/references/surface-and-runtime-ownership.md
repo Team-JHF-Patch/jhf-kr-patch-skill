@@ -28,7 +28,7 @@
 
 ## 런타임 탐침 우선순위 & 외부 트레이서 충돌 회피
 
-관찰 우선순위(영향 범위가 좁은 곳 → 넓은 곳):
+관찰 우선순위(영향 범위가 좁은 곳 -> 넓은 곳):
 1. 파일/아카이브 로더 또는 row loader
 2. 스크립트 커맨드 브리지
 3. UI setter 인자 생성부
@@ -51,7 +51,7 @@
 | --- | --- | --- |
 | `no-op build` | 빈 입력에서 산출물 변경 0건 | 없음(파이프라인 건전성) |
 | `copied archive probe` | 복사본 아카이브 단일 payload 교체·재디코드 | `extraction` |
-| `synthetic marker row probe` | 워크북→매니페스트→키 라우팅 정확성(release prose 아님) | `extraction` / `build_apply` |
+| `synthetic marker row probe` | 워크북 -> 매니페스트 -> 키 라우팅 정확성(release prose 아님) | `extraction` / `build_apply` |
 | `staged apply/restore` | `<game_root>` 밖에서 적용·복원 해시 일치 | `build_apply` |
 | `guarded live refusal` | 명시 플래그 없이는 `<game_root>` 변이 거부 | `build_apply` |
 | `live memory probe` | 실제 프로세스 메모리에 marker/bytes 도달 | `runtime_memory` |
@@ -67,6 +67,6 @@
 
 ## 다음 단계
 
-- **인코딩·종단/슬롯 예산·커스텀 글리프 provenance** → `encoding-and-font-analysis.md`
-- **인라인 훅 최소 안전 조건** → `launcher-and-runtime-hook.md`
-- **구조 규명 텍스트 워크북 추출 및 승격** → `workbook-and-promotion.md`
+- **인코딩, 종단/슬롯 예산, 커스텀 글리프 provenance** -> `encoding-and-font-analysis.md`
+- **인라인 훅 최소 안전 조건** -> `launcher-and-runtime-hook.md`
+- **구조 규명 텍스트 워크북 추출 및 승격** -> `workbook-and-promotion.md`

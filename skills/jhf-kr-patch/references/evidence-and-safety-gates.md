@@ -44,7 +44,7 @@ workbook -> sealed artifact -> local apply -> launcher/package
 | `runtime_memory` | 로드 모듈 내 hook/probe hit, 메모리 바이트 관측 | 화면 표시·품질 완료 |
 | `runtime_visible` | 같은 실행(same-run)의 스크린샷/영상/사용자 관측 + 날짜·타깃 | 미관측 다른 표면 완료 |
 
-### 상태 라벨 ↔ 기계용 `confidence` enum (단일 정본)
+### 상태 라벨 <-> 기계용 `confidence` enum (단일 정본)
 
 | 사람용 라벨 | 기계용 enum | 의미 |
 | --- | --- | --- |
@@ -54,7 +54,8 @@ workbook -> sealed artifact -> local apply -> launcher/package
 | `[WEAK HYPOTHESIS]` | `weak_hypothesis` | 후보 단서 수준 |
 | `[UNKNOWN]` | `unknown` | 이번 범위에서 미확인 |
 
-금지: `trace script syntax OK`를 attach 성공으로, `workbook 생성`을 번역 적용 완료로, `placeholder 한글 표시`를 release-quality 완료로, `파일 적용 성공`을 L4 visible 완료로 부르지 않는다.
+- `trace script syntax OK`를 attach 성공으로, `workbook 생성`을 번역 적용 완료로 부르지 않는다.
+- `placeholder 한글 표시`를 release-quality 완료로, `파일 적용 성공`을 L4 visible 완료로 부르지 않는다.
 
 ## 정적 Offset ≠ Runtime Proof & `exact bytes are law`
 
@@ -65,7 +66,7 @@ workbook -> sealed artifact -> local apply -> launcher/package
   - 메인 EXE는 `GetModuleHandleA(NULL)`, DLL은 대상 DLL 핸들과 module image span을 기준으로 삼는다.
   - 대상 모듈을 확정하지 못하면 설치를 차단한다.
 - VA, RVA, file offset, module base를 항상 구분해 기록한다.
-- `exact bytes are law`: 런타임 검증을 마친 표면의 `site_id`, RVA/callsite, exact old bytes, exact new bytes, padding, 공백, 콜론, NUL 경계는 의미상 동등하다는 이유로 축약, 정규화, 재구성하지 않는다.
+- `exact bytes are law`: 런타임 검증을 마친 표면의 `site_id`, RVA/callsite, exact old bytes, exact new bytes, padding, 공백, 콜론, NUL 경계는 의미상 동등해 보여도 축약하거나 정규화, 재구성하지 않는다.
 
 ## Canonical Failure Classification
 
@@ -98,7 +99,7 @@ workbook -> sealed artifact -> local apply -> launcher/package
   1. 데이터/아카이브 패치
   2. 프록시 DLL/런타임 훅
   3. 런처 apply/restore
-  4. 최후 수단으로 원본 해시가 일치하는 사용자 로컬 파일에 대한 델타 바이트 적용(별도 명시 승인과 법적 경계와 복구 경계 필수)
+  4. 최후 수단으로 원본 해시가 일치하는 사용자 로컬 파일에 델타 바이트를 적용한다(별도 명시 승인과 법적 경계, 복구 경계 확인 필수).
 
 ## 동의 게이트 (Consent Gates)
 
@@ -146,13 +147,13 @@ workbook -> sealed artifact -> local apply -> launcher/package
 
 가이드 모드와 직행 모드 모두 아래 규칙을 동일하게 적용한다.
 
-- **사용자 가설 우선 검증**: 사용자가 제시한 엔진, 포맷, 압축, 인코딩, 패킹 등 구조 추측은 `confirmed`로 자동 승격하지 않는다. 안전·경로 게이트를 통과한 뒤 해당 범위에서 가장 먼저 검증 가능한 대상으로 삼아 확인하거나 반증한다.
-- **실패·기각 시 재분석 루프**: 가설이 기각(`refuted`/`revised`)되거나 탐침이 실패하면 실패 조건을 `negative_evidence`(시도 상세는 `<title>_attempts.jsonl`, 요약·ID는 상태 문서)에 남기고 동일 조건 재시도를 막는다. 새 실측 근거와 허용 범위 내 공개 리서치로 새 가설(`reanalysis`)을 세워 재분석한다.
-- **도구 오류 분리**: `tooling_failure`는 가설 기각이 아니므로 가설을 `unverified`로 유지하고 환경·도구 오류부터 수정한다.
+- **사용자 가설 우선 검증**: 사용자가 제시한 엔진, 포맷, 압축, 인코딩, 패킹 추측은 `confirmed`로 자동 승격하지 않는다. 안전 및 경로 게이트를 통과한 뒤 해당 범위에서 가장 먼저 검증 가능한 대상으로 삼아 확인하거나 반증한다.
+- **실패와 기각 시 재분석 루프**: 가설이 기각(`refuted`/`revised`)되거나 탐침이 실패하면 실패 조건을 `negative_evidence`로 남기고 동일 조건 재시도를 막는다. 시도 상세는 `<title>_attempts.jsonl`, 요약과 ID는 상태 문서에 기록한다. 새 실측 근거와 허용 범위 내 공개 리서치로 새 가설(`reanalysis`)을 세워 재분석한다.
+- **도구 오류 분리**: `tooling_failure`는 가설 기각이 아니므로 가설을 `unverified`로 유지하고 환경 및 도구 오류부터 수정한다.
 - **중단 조건**: 같은 질문에서 새 관측 근거 없이 2회 연속 실패하면 재분석을 멈추고 근거, 기각 조건, 다음 후보와 함께 사용자 판단을 구한다.
 
 ## 다음 단계
 
-- **외부 스킬·도구 리서치 및 SHA 감사** → `skill-and-tool-research.md`
-- **초기 엔진 판별·Data-Before-Code** → `engine-triage-and-profile.md`
-- **실패 안정화 및 보수 루프** → `troubleshooting-and-repair.md`
+- **외부 스킬, 도구 리서치 및 SHA 감사** -> `skill-and-tool-research.md`
+- **초기 엔진 판별, Data-Before-Code** -> `engine-triage-and-profile.md`
+- **실패 안정화 및 보수 루프** -> `troubleshooting-and-repair.md`

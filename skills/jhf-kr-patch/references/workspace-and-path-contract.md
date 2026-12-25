@@ -87,9 +87,10 @@
   2. 알려진 순정 해시 또는 플랫폼 무결성 매니페스트와 비교해 순정 여부를 판정한다. 확인할 수 없으면 `baseline=unverified`로 기록하고, 패치 오염 가능성이 있는 파일은 순정으로 봉인하지 않는다.
   3. 과거 패치 잔여 파일이 발견되면 덮어쓰거나 삭제하지 않는다. `evidence-and-safety-gates.md` 명시 동의 후 `<backup_root>/<title>/`로 무손실 격리하고 `MANIFEST.json`을 남긴다.
   4. 순정 판정이 끝난 뒤에만 `<game_root>/_originals/manifest.json`과 게임 폴더 통째 삭제에 대비한 외부 `<backup_root>/<title>/originals/`에 봉인 백업을 저장한다.
-- **`source_lock` 최소 계약**: `tooling/config/<title>_source_lock.json`은 `{"entries": [{"root_kind", "rel_path", "sha256", "size", "baseline"}]}` 구조를 사용한다(`sha256`은 64-hex, `size`는 0 이상의 정수, `(root_kind, rel_path)` 중복 금지). 과거 팬 패치나 legacy 오버레이 스테이징 파일이 빌드 입력으로 섞이는 것을 막으며, 게임 공식 업데이트나 순정 재검증 시에만 갱신한다.
-  - 상태 점검기(`inspect_patch_state.py`)는 구조·형식만 검증한다(`entries` 누락·비정상 필드·중복 -> `needs_review`, 빈 `entries: []` -> `in_progress` 및 합의 `skipped` 허용, `baseline="unverified"` 포함 -> 조건 충족 시 `done` + `source_lock_baseline_unverified` 주의 경고). 실제 디스크 원본 해시 재대조와 `_originals/manifest.json` 스키마 검증은 프로젝트 로컬 CLI 책임이다.
-- **초기 read-only 탐색 예외**: `<game_root>` 쓰기 동의 없이 구조 스캔과 분석부터 시작할 때도 `tooling/config/<title>_source_lock.json`의 최소 계약 필드(`root_kind`, `rel_path`, `sha256`, `size`, `baseline`)를 유지하며 순정 미확인 입력은 `baseline=unverified`로 기록한다. 알려진 `--game-root`를 상태 점검기에 전달하고 `<title>_guide_state.md`에 Phase 1 합의 `skipped`와 순정 봉인 미완료를 남기며, `*_readiness_report.json` 작성과 순정 봉인·Phase 1 재검증은 Phase 5 완료 및 Phase 6 합류 전에 마친다.
+- **`source_lock` 최소 계약**: `tooling/config/<title>_source_lock.json`은 `{"entries": [{"root_kind", "rel_path", "sha256", "size", "baseline"}]}` 구조를 사용한다. `sha256`은 64-hex, `size`는 0 이상의 정수, `(root_kind, rel_path)`는 중복 금지다. 과거 팬 패치나 legacy 오버레이 스테이징 파일이 빌드 입력에 섞이는 것을 막으며 게임 공식 업데이트나 순정 재검증 시에만 갱신한다.
+  - 상태 점검기(`inspect_patch_state.py`)는 구조와 형식만 검증한다. `entries` 누락, 비정상 필드, 중복은 `needs_review`로 처리한다. 빈 `entries: []`는 `in_progress`(합의 `skipped` 허용), `baseline="unverified"` 포함은 조건 충족 시 `done`과 `source_lock_baseline_unverified` 주의 경고로 분리한다.
+  - 실제 디스크 원본 해시 재대조와 `_originals/manifest.json` 스키마 검증은 프로젝트 로컬 CLI 책임이다.
+- **초기 read-only 탐색 예외**: `<game_root>` 쓰기 동의 없이 구조 스캔과 분석부터 시작할 때도 `tooling/config/<title>_source_lock.json`의 최소 계약 필드(`root_kind`, `rel_path`, `sha256`, `size`, `baseline`)를 유지하고 순정 미확인 입력은 `baseline=unverified`로 기록한다. 알려진 `--game-root`를 상태 점검기에 전달하며 `<title>_guide_state.md`에 Phase 1 합의 `skipped`와 순정 봉인 미완료를 남긴다. `*_readiness_report.json` 작성과 순정 봉인, Phase 1 재검증은 Phase 5 완료 및 Phase 6 합류 전에 마친다.
 
 ## 하네스 컨텍스트 예산 및 스킬 배치
 
@@ -103,7 +104,7 @@
 ### 장기 작업 디스크 플러시 및 세션 재개 계약
 
 - **원시 출력 외부화**: 스캔 JSON, Ghidra export, 웹 리서치 원문은 `<artifact_dir>/reports/`에 저장한다. 상태 문서와 대화에는 `(root_kind, rel_path)`, 해시, 핵심 결론만 남긴다.
-- **플러시 시점과 순서**: Phase 전환, 장기 정적·런타임 분석 서브목표 완료 시, 가설 기각·재분석 전, 가이드↔직행 전환 전, 동의 대기·중단 전, 컨텍스트 압축·새 세션 전에는 `<title>_guide_state.md`(사용 시) -> `<title>_master_status.md` -> `session_boot.md` 순서로 갱신하고 세 문서의 현재 작업·중단점이 일치하는지 확인한다.
+- **플러시 시점과 순서**: Phase 전환, 장기 정적 및 런타임 분석 서브목표 완료, 가설 기각과 재분석 전, 가이드<->직행 전환 전, 동의 대기나 중단 전, 컨텍스트 압축과 새 세션 전에는 디스크에 플러시한다. `<title>_guide_state.md`(사용 시) -> `<title>_master_status.md` -> `session_boot.md` 순서로 갱신하고 세 문서의 현재 작업과 중단점이 일치하는지 확인한다.
 - **`session_boot.md` 최소 필드**: 현재 1-task, 작업 모드(`guide` | `direct`), 활성 트랙(`active_track`), 예산 모드(`translation_budget_mode`), 다음 단일 행동, 대기 게이트, 필수 근거 파일 링크.
 - **재개 순서**: `session_boot.md` -> 활성 D/H/Q(사용 시) -> 상태 점검기(사용 시) -> 현재 작업에 필요한 레퍼런스 1~2개 섹션만 온디맨드 로드한다. 지원하는 하네스에서는 `/compact` 또는 새 세션 전환을 권고할 수 있으나 실행은 사용자 선택이다.
 

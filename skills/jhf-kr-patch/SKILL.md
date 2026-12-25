@@ -7,14 +7,14 @@ description: >-
 
 # JHF Korean Patch
 
-PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 1 -> 분석 2-3B `jhf-kr-patch-analyze` || 번역 4-5 `jhf-kr-patch-localize` -> 합류 6-8) 진입점이다.
+PC와 레거시 게임 한국어 패치를 위한 2-트랙 병행 워크플로의 진입점이다. 공통 Phase 1을 거쳐 분석 트랙(Phase 2-3B, `jhf-kr-patch-analyze`)과 번역 트랙(Phase 4-5, `jhf-kr-patch-localize`)을 병행한 뒤 Phase 6-8로 합류한다.
 
 ## 역할과 경계
 
-1. **단계 가이드**: `jhf-kr-patch-guide`로 인터뷰, 결정·동의 문서화, 스캐폴딩을 진행한다.
-2. **분석 트랙 (`Phase 2~3B`)**: `jhf-kr-patch-analyze`가 `game-engine-structure-scan`, `game-engine-deep-research`, Ghidra 정적·컨테이너·인코딩 스캐폴딩, 커스텀 글리프 초기 시딩(Phase 3 예외), 번역 측 기술 쟁점 해소를 전담한다.
-3. **번역 트랙 (`Phase 4~5`)**: `jhf-kr-patch-localize`가 캐논·관계/말투, 외부 추출본->워크북 부트스트랩, 번역 채우기·윤문·사람 검수 정책을 전담한다(Phase 4 CLI·`suite_manifest.json` 골격은 `jhf-kr-patch` 담당).
-4. **런타임 위임·합류 파이프라인**: `3B` 런타임 호출 구조와 커스텀 파서·훅 구현은 local tooling과 사용자 선택에 위임하고, `Phase 6~8` 표준 파이프라인을 연결한다.
+1. **단계 가이드**: `jhf-kr-patch-guide`가 인터뷰, 결정과 동의 문서화, 스캐폴딩을 진행한다.
+2. **분석 트랙 (`Phase 2-3B`)**: `jhf-kr-patch-analyze`가 `game-engine-structure-scan`, `game-engine-deep-research`, Ghidra 정적 분석과 컨테이너·인코딩 스캐폴딩, 커스텀 글리프 초기 시딩(Phase 3 예외), 번역 측 기술 쟁점 해소를 전담한다.
+3. **번역 트랙 (`Phase 4-5`)**: `jhf-kr-patch-localize`가 캐논과 관계·말투 확정, 외부 추출본에서 워크북 부트스트랩, 번역 채우기·윤문·사람 검수 정책을 전담한다. Phase 4 CLI와 `suite_manifest.json` 골격은 `jhf-kr-patch`가 맡는다.
+4. **런타임 위임과 합류**: `3B` 런타임 호출 구조와 커스텀 파서·훅 구현은 local tooling과 사용자 선택에 위임한다. 이 스킬이 `Phase 6-8` 표준 파이프라인을 연결한다.
 
 ## 경로 비의존 규칙
 
@@ -51,16 +51,16 @@ PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 1 -> 분석 2-3B
 
 ## 호출 시 동작 방식
 
-- **진행 모드·우선 트랙 분리 질문**: 디스크 상태(`inspect_patch_state.py` 또는 `session_boot.md`·`guide_state`)를 먼저 확인하고, 차단 경고가 없으며 미확정이면 **진행 모드**(`guide` | `direct`)와 **우선 트랙**(`analyze` | `localize` | `parallel`)을 분리해 묻는다. 이미 확정된 `active_track`은 재질문하지 않는다. 추출본·워크북 없이 `localize`를 고르면 외부 추출본 제공 시 즉시 `jhf-kr-patch-localize`(`original_span_no_grow`)로, 없으면 최소 `Phase 1~3A` 선행 후 재질문 없이 `jhf-kr-patch-localize`로 복귀한다.
-- **양방향 전환**: 분석<->번역 전환 시 상태 문서 3종(`guide_state` 사용 시, `master_status`, `session_boot.md`)을 플러시하고, `<title>_profile.json`은 `jhf-kr-patch-analyze`가 갱신하며 `jhf-kr-patch-localize`는 요청·재평가 결과를 기록한다. 가이드 이탈은 플러시 후 직행, 복귀는 점검기 재실행으로 차이를 먼저 보고한다.
+- **진행 모드와 우선 트랙 분리 질문**: 디스크 상태(`inspect_patch_state.py` 또는 `session_boot.md`와 `guide_state`)를 먼저 확인한다. 차단 경고가 없고 미확정이면 **진행 모드**(`guide` | `direct`)와 **우선 트랙**(`analyze` | `localize` | `parallel`)을 분리해 묻고, 이미 확정된 `active_track`은 재질문하지 않는다. 추출본과 워크북 없이 `localize`를 고르면 외부 추출본 제공 시 즉시 `jhf-kr-patch-localize`(`original_span_no_grow`)로, 없으면 최소 `Phase 1-3A` 선행 후 재질문 없이 `jhf-kr-patch-localize`로 복귀한다.
+- **양방향 전환**: 분석과 번역 사이를 전환할 때 상태 문서 3종(`guide_state` 사용 시, `master_status`, `session_boot.md`)을 플러시한다. `<title>_profile.json`은 `jhf-kr-patch-analyze`가 갱신하고, `jhf-kr-patch-localize`는 요청과 재평가 결과만 기록한다. 가이드 이탈은 플러시 후 직행하고, 복귀 시 점검기를 재실행해 디스크 차이를 먼저 보고한다.
 - **공통 규칙**:
-  - 사용자 구조 가설은 안전 게이트 안에서 우선 검증하고, 기각·실패 시 `negative_evidence` 기록 후 새 가설로 재분석한다(무근거 2회 연속 실패 시 중단, `references/evidence-and-safety-gates.md`).
-  - 커스텀 구현 전 기존 도구·명세를 먼저 조사한다(웹은 허용 범위 내, `references/skill-and-tool-research.md`).
-  - Phase 전환, 장기 분석 서브목표, 가설 기각, 모드 전환, 압축·중단 전에는 디스크에 플러시한다(`references/workspace-and-path-contract.md`).
-- **실행 순서**: 엔진 미식별 시 `game-engine-structure-scan`을 먼저 실행한다. (1) `session_boot.md`·`master_status`·`guide_state`·`source_lock` 확인, (2) 해당 reference 1~2개 직접 열람(고위험·네트워크·원격은 `references/evidence-and-safety-gates.md` 필수), (3) 한 변수·artifact씩 처리하고 최고 proof layer와 미실행 단계를 분리 보고.
+  - 사용자 구조 가설은 안전 게이트 안에서 우선 검증하고, 기각되거나 실패하면 `negative_evidence`를 기록한 뒤 새 가설로 재분석한다. 무근거로 2회 연속 실패하면 중단한다(`references/evidence-and-safety-gates.md`).
+  - 커스텀 구현 전에는 허용 범위 안에서 기존 도구와 명세를 먼저 조사한다(`references/skill-and-tool-research.md`).
+  - Phase 전환, 장기 분석 서브목표, 가설 기각, 모드 전환, 압축이나 중단 전에는 디스크에 플러시한다(`references/workspace-and-path-contract.md`).
+- **실행 순서**: 엔진 미식별 시 `game-engine-structure-scan`을 먼저 실행한다. (1) `session_boot.md`, `master_status`, `guide_state`, `source_lock`을 확인하고, (2) 해당 reference 1-2개를 직접 연다(고위험, 네트워크, 원격 작업은 `references/evidence-and-safety-gates.md` 필수). (3) 한 번에 변수와 artifact를 하나씩 처리하고 최고 proof layer와 미실행 단계를 분리 보고한다.
 
 ## 금지 및 주의
 
-- `<game_root>` 변경은 명시 동의 후에만 수행한다. DRM 우회·crack·수정 EXE 전체 교체 배포는 항상 거부한다.
-- 정적 참고본을 런타임·배포 타깃으로 바꾸지 않는다.
-- `exact bytes are law`·정적 offset≠runtime proof(`references/evidence-and-safety-gates.md`), 금지 자산(`references/workspace-and-path-contract.md`), release claim(`references/release-and-handoff.md`).
+- `<game_root>` 변경은 명시 동의 후에만 수행한다. DRM 우회, crack, 수정 EXE 전체 교체 배포는 항상 거부한다.
+- 정적 참고본을 런타임이나 배포 타깃으로 바꾸지 않는다.
+- `exact bytes are law`와 정적 offset != runtime proof 규칙(`references/evidence-and-safety-gates.md`), 금지 자산(`references/workspace-and-path-contract.md`), release claim(`references/release-and-handoff.md`) 기준을 반드시 지킨다.

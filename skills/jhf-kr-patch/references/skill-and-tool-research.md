@@ -17,16 +17,16 @@
 
 외부 검색 전에 현재 환경에 이미 확보된 스킬과 도구를 역할 기준으로 점검한다.
 
-- 핵심·보조 역할 스킬: 본 번들(`jhf-kr-patch`, `jhf-kr-patch-guide`, `jhf-kr-patch-analyze`, `jhf-kr-patch-localize`, `game-engine-structure-scan`, `game-engine-deep-research`) 및 현재 환경에 설치된 정적 분석(Ghidra)·역공학 워크플로·명세 추출 계열 스킬.
+- 핵심 및 보조 역할 스킬: 본 번들 6종과 현재 환경에 설치된 정적 분석(Ghidra), 역공학 워크플로, 명세 추출 계열 스킬. 본 번들은 `jhf-kr-patch`, `jhf-kr-patch-guide`, `jhf-kr-patch-analyze`, `jhf-kr-patch-localize`, `game-engine-structure-scan`, `game-engine-deep-research`다.
 - 기존 tooling: `tooling/scripts/`, `tooling/tests/`, 기존 CLI 패키지.
 - 인접 타이틀 경험은 `engine-triage-and-profile.md`의 알고리즘 vs 인스턴스 분리 기준으로 `strong_hypothesis`/`weak_hypothesis` 후보로만 참고한다.
 
 ### 단계별 적극적 웹 리서치 (기존 도구·명세 우선 확인)
 
-- Phase 2뿐 아니라 Phase 3~7(컨테이너·압축·ABI·인코딩·폰트·런처·훅·오류 보수)에서도 커스텀 구현 전에 유사 사례, 공개 포맷 명세, 검증된 OSS 도구 유무를 먼저 조사한다.
-- 읽기 전용 웹 리서치는 `evidence-and-safety-gates.md`의 `approval_span: batch`로 초기에 일괄 허용받을 수 있으나, 비공개 원본 바이너리·추출 텍스트·개인 경로는 검색어에 포함하지 않는다.
-- 거절이나 네트워크 장애는 `OSS 미발견`의 증거가 아니다. 결과 상태를 `not_searched` | `offline_only` | `search_failed` | `no_candidate_found`로 구분해 기록하며, 거절 시에는 오프라인 카탈로그와 로컬 정적 분석으로 진행한다.
-- 웹 리서치 허용은 다운로드·설치·실행 승인이 아니다. 발견한 도구의 내려받기, 감사, 설치·실행은 아래 2단계 절차를 별도로 거친다.
+- Phase 2뿐 아니라 Phase 3-7(컨테이너, 압축, ABI, 인코딩, 폰트, 런처, 훅, 오류 보수)에서도 커스텀 구현 전에 유사 사례, 공개 포맷 명세, 검증된 OSS 도구 유무를 먼저 조사한다.
+- 읽기 전용 웹 리서치는 `evidence-and-safety-gates.md`의 `approval_span: batch`로 초기에 일괄 허용받을 수 있다. 다만 비공개 원본 바이너리, 추출 텍스트, 개인 경로는 검색어에 포함하지 않는다.
+- 거절이나 네트워크 장애는 `OSS 미발견`의 증거가 아니다. 결과 상태를 `not_searched` | `offline_only` | `search_failed` | `no_candidate_found`로 구분해 기록한다. 거절 시에는 오프라인 카탈로그와 로컬 정적 분석으로 진행한다.
+- 웹 리서치 허용은 다운로드, 설치, 실행 승인이 아니다. 발견한 도구의 내려받기, 감사, 설치, 실행은 아래 2단계 절차를 별도로 거친다.
 
 ### 2단계: Fail-Closed 보안·출처·경로 감사 게이트
 
@@ -34,7 +34,7 @@
 
 1. **공식 출처 확인 및 격리 다운로드 분리**:
    - GitHub 기반 도구: 공식 소유자, 저장소 이름, 생성일, 대상 커밋 SHA, 라이선스를 먼저 확인한다.
-   - 비-GitHub 공식 배포(`QuickBMS`, `offzip`, Codeberg `rpatool` 등): `공식 출처·버전 확인 -> 격리 다운로드 명시 승인 -> 실제 파일 SHA-256·내용·의존성 감사 -> 감사 보고 및 설치·실행 별도 승인` 순서로 진행한다. 공식 체크섬 미제공 시 내려받기 전 SHA 순환을 만들지 않으며 비공식 미러는 금지한다.
+   - 비-GitHub 공식 배포(`QuickBMS`, `offzip`, Codeberg `rpatool` 등): `공식 출처 및 버전 확인 -> 격리 다운로드 명시 승인 -> 실제 파일 SHA-256과 내용, 의존성 감사 -> 감사 보고 및 설치와 실행 별도 승인` 순서로 진행한다. 공식 체크섬 미제공 시 내려받기 전 SHA 순환을 만들지 않으며 비공식 미러는 금지한다.
 2. **내용 사전 감사**: `SKILL.md`, 동봉 스크립트, 설정, 의존성(`node_modules` 등)의 네트워크 호출, 원격 쓰기, 자격 증명 접근, 셸 인젝션 위험을 확인한다.
 3. **경로 비의존 CLI 호출 가능성 확인**: 개인 절대경로 하드코딩 없이 인자나 환경변수로 호출할 수 있는지 확인한다. Windows에서 확장자 없는 POSIX shebang 직접 실행을 강제하는지도 점검한다.
 4. **금지 기준 (Fail-Closed)**:
@@ -51,7 +51,7 @@
 
 ## 공개 OSS 도구 출발 후보 카탈로그 (사전 감사 필수)
 
-아래 목록은 탐색 출발점일 뿐 설치나 실행 승인이 아니다. 실제 사용 전에는 위 2단계 Fail-Closed 보안·출처·경로 감사 게이트를 통과하고 사용자 명시 승인을 받아야 한다. 확인 항목은 공식 소유자, 저장소, 생성일, 대상 커밋 SHA(비-GitHub는 URL, 버전, 파일 SHA-256), 라이선스, 내용 읽기 전용 감사다.
+아래 목록은 탐색 출발점일 뿐 설치나 실행 승인이 아니다. 실제 사용 전에는 위 2단계 Fail-Closed 보안, 출처, 경로 감사 게이트를 통과하고 사용자 명시 승인을 받아야 한다. 확인 항목은 공식 소유자, 저장소, 생성일, 대상 커밋 SHA(비-GitHub는 URL, 버전, 파일 SHA-256), 라이선스, 내용 읽기 전용 감사다.
 
 | 분야 / 엔진 | 도구명 (`owner/repo` 또는 공식 출처) | 주 용도 (추출 / 리팩 / 런타임) |
 | --- | --- | --- |
@@ -67,8 +67,8 @@
 | 범용 컨테이너 | `GARbro` (`morkt/GARbro`) | 비주얼 노벨 계열 아카이브 탐색·추출 (리팩은 별도 확인) |
 | 범용 컨테이너 | `arc_unpacker` (`vn-tools/arc_unpacker`, archived 여부·마지막 커밋 사전 확인) | CLI 기반 이미지·오디오·스크립트 추출 |
 | 범용 컨테이너 | `binwalk` (`ReFirmLabs/binwalk`) | 임베디드 파일·압축 스트림 시그니처 탐색 |
-| 범용 컨테이너 | `QuickBMS` (Aluigi 공식 배포 — 비공식 GitHub 미러 주의) | 스크립트 기반 컨테이너 추출·제한적 재삽입 |
-| 범용 컨테이너 | `offzip` (Aluigi 공식 배포 — 비공식 GitHub 미러 주의) | 오프셋 0 이후 임베디드 raw deflate/zlib 스트림 탐색 |
+| 범용 컨테이너 | `QuickBMS` (Aluigi 공식 배포, 비공식 GitHub 미러 주의) | 스크립트 기반 컨테이너 추출·제한적 재삽입 |
+| 범용 컨테이너 | `offzip` (Aluigi 공식 배포, 비공식 GitHub 미러 주의) | 오프셋 0 이후 임베디드 raw deflate/zlib 스트림 탐색 |
 | Unity | `AssetRipper` (`AssetRipper/AssetRipper`) | 에셋 분석·추출 (복원 중심) |
 | Unity | `UABEA` (`nesrak1/UABEA`) | AssetBundle/SerializedFile 읽기·편집·리팩 |
 | Unity | `BepInEx` (`BepInEx/BepInEx`) | Mono/IL2CPP 런타임 플러그인 로더 |
@@ -122,5 +122,5 @@ skills-lock.json   (외부 스킬을 로컬 고정한 경우, 선택)
 
 ## 다음 단계
 
-- **엔진 판별 트리·Data-Before-Code·프로필 생성** → `engine-triage-and-profile.md`
-- **Ghidra Headless 및 ABI 교차검증** → `ghidra-and-abi-analysis.md`
+- **엔진 판별 트리, Data-Before-Code, 프로필 생성** -> `engine-triage-and-profile.md`
+- **Ghidra Headless 및 ABI 교차검증** -> `ghidra-and-abi-analysis.md`

@@ -31,9 +31,9 @@ Windows .NET 기반 런처, 설정 도구, 업데이터는 Roslyn `csc` + `/dete
 
 | 모드 | 동작 | 소유권·무결성 필수 기준 |
 | --- | --- | --- |
-| `apply` | 이중 `STOPPED` 체크 → `workspace-and-path-contract.md` 순정 판정·봉인 → 외부 `<backup_root>` 이중 보관 안내 → payload 적용 | 기존 `_originals/manifest.json` 덮어쓰기 금지. 현재 해시가 봉인 원본도 직전 `patched_sha256`도 아니면 fail-closed 중단. 적용 매니페스트에 `patched_sha256`과 신설 `added_files` 기록 |
+| `apply` | 이중 `STOPPED` 체크 -> `workspace-and-path-contract.md` 순정 판정·봉인 -> 외부 `<backup_root>` 이중 보관 안내 -> payload 적용 | 기존 `_originals/manifest.json` 덮어쓰기 금지. 현재 해시가 봉인 원본도 직전 `patched_sha256`도 아니면 fail-closed 중단. 적용 매니페스트에 `patched_sha256`과 신설 `added_files` 기록 |
 | `status` | 대상 전체 해시·누락 대조 | 전수 patched 일치, `issue_count=0` |
-| `restore` | 사전 전수 검증 후 소유권 대조 원복 | 첫 파일 변경 전 설치 대상·신설 `added_files`·**실제 백업 바이트**의 경로와 SHA-256을 전수 검증(백업 손상·불일치 시 무변경 중단). 기본 모드는 불일치 1건이라도 있으면 무변경 중단 후 플랫폼 무결성 검사 안내(게임 업데이트 후 부분 복원은 별도 모드·명시 동의로 분리). 중간 교체 실패 시 이전 상태로 되돌리거나 재개 가능한 복구 상태를 기록하고, 완료 후 전체 원본 해시·신설 파일 제거를 재조회(`restore_mismatch=0`). |
+| `restore` | 사전 전수 검증 후 소유권 대조 원복 | 첫 파일 변경 전 설치 대상, 신설 `added_files`, **실제 백업 바이트**의 경로와 SHA-256을 전수 검증한다(백업 손상 및 불일치 시 무변경 중단). 기본 모드는 불일치가 1건이라도 있으면 무변경 중단 후 플랫폼 무결성 검사를 안내한다(게임 업데이트 후 부분 복원은 별도 모드와 명시 동의로 분리). 중간 교체 실패 시 되돌리거나 재개 가능한 복구 상태를 남기고, 완료 후 원본 해시와 신설 파일 제거를 재조회한다(`restore_mismatch=0`). |
 | `save` | 세이브 변환을 지원하는 타이틀만 제공 | `save_restore_mismatch=0`, 파일 크기·타임스탬프 보존 |
 
 - **세이브 독립 패키지 공존**: 패치가 세이브 슬롯을 수정하지 않는 패키지(`save_slots=[]` 등)는 게임 폴더의 기존 사용자 세이브와 공존하며, `apply`/`status`/`restore` 시 사용자 세이브를 변이·삭제하지 않고 통과시킨다.
@@ -69,11 +69,11 @@ Windows .NET 기반 런처, 설정 도구, 업데이터는 Roslyn `csc` + `/dete
 
 ## 금지
 
-- 레거시 `csc.exe` 폴백, VBS hidden 래퍼, 공식 게임 아트워크 포함.
-- 기존 `_originals/manifest.json` 덮어쓰기, 해시 불일치 파일 강제 복원·삭제.
-- 검증된 훅의 `site_id`·RVA·exact bytes·padding 임의 정규화.
+- 레거시 `csc.exe` 폴백, VBS hidden 래퍼, 공식 게임 아트워크 포함을 금지한다.
+- 기존 `_originals/manifest.json`을 덮어쓰거나 해시 불일치 파일을 강제로 복원하거나 삭제하지 않는다.
+- 검증된 훅의 `site_id`, RVA, exact bytes, padding을 임의로 정규화하지 않는다.
 
 ## 다음 단계
 
-- **Stage 2 봉인 빌드·비공개 격리 테스트 배포·회귀 매트릭스** → `build-deploy-and-verify.md`
-- **실패 시 단일 변수 안정화 루프** → `troubleshooting-and-repair.md`
+- **Stage 2 봉인 빌드, 비공개 격리 테스트 배포, 회귀 매트릭스** -> `build-deploy-and-verify.md`
+- **실패 시 단일 변수 안정화 루프** -> `troubleshooting-and-repair.md`

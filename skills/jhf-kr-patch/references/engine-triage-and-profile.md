@@ -11,20 +11,20 @@
 2. 동봉 결정적 스캐너 실행 (read-only, 표준 라이브러리 전용):
    python -X utf8 <skill_dir>/scripts/scan_game_structure.py --game-root <game_root> --title <title> --out <artifact_dir>/reports/<title>_engine_structure_scan.json
 3. 실행파일 검사: PE 아키텍처, Authenticode 분리/오버레이, 섹션 엔트로피/패킹·프로텍터 신호, imports (zlib/lzo/GDI/DirectX/Lua 등)
-   ├─ `protector_signals` 감지 → 원본 `runtime_target` 유지, DRM 우회·언팩 금지(정적 참고본 자동 생성 보류)
-   ├─ 압축 패커 단독 감지(`UPX`/`LZEXE`) → 원본은 유지, 언팩 사본이 있으면 `static_reference` 전용 분리
-   └─ 비패킹 → 재배치·IAT 바인딩 차이를 감안해 섹션 레이아웃·불변 코드 스팬으로 디스크↔로드 모듈 동일성 기록
+   ├─ `protector_signals` 감지 -> 원본 `runtime_target` 유지, DRM 우회·언팩 금지(정적 참고본 자동 생성 보류)
+   ├─ 압축 패커 단독 감지(`UPX`/`LZEXE`) -> 원본은 유지, 언팩 사본이 있으면 `static_reference` 전용 분리
+   └─ 비패킹 -> 재배치·IAT 바인딩 차이를 감안해 섹션 레이아웃·불변 코드 스팬으로 디스크<->로드 모듈 동일성 기록
 4. 기성 엔진·알려진 포맷 1차 OSS 분기 (`recommended_next_step` 기준)
-   ├─ oss_first_unpack_known_engine (`known_engine`) → game-engine-deep-research 로 엔진 OSS 1차 언팩/추출 trial (설치·실행 동의 및 추가 웹 리서치 동의 분리)
-   ├─ oss_first_unpack_known_format_then_ghidra (커스텀 엔진 + 실행 가능한 `oss_unpack_candidates` 존재) → 해당 압축/패커/미들웨어 OSS 1차 해제 trial 후 미해결만 `ghidra_seed_hints` 기반 Ghidra 분석으로 인계
-   ├─ narrow_rescan_once_then_static_first (불완전·0건 스캔 최우선, 또는 `unknown`) → 범위 축소 read-only inventory 1회 후 `ghidra_seed_hints` 기반 static-first 또는 사용자 판단
-   └─ static_first_ghidra_abi (`custom_engine`, 실행 가능한 OSS 언팩 후보 없음) → `ghidra_seed_hints` 기반 ghidra-and-abi-analysis.md 직행
-5. 컨테이너·압축 후보 분류 (저장 구조 ≠ 출력 구조)
+   ├─ oss_first_unpack_known_engine (`known_engine`) -> game-engine-deep-research 로 엔진 OSS 1차 언팩/추출 trial (설치·실행 동의 및 추가 웹 리서치 동의 분리)
+   ├─ oss_first_unpack_known_format_then_ghidra (커스텀 엔진 + 실행 가능한 `oss_unpack_candidates` 존재) -> 해당 압축/패커/미들웨어 OSS 1차 해제 trial 후 미해결만 `ghidra_seed_hints` 기반 Ghidra 분석으로 인계
+   ├─ narrow_rescan_once_then_static_first (불완전·0건 스캔 최우선, 또는 `unknown`) -> 범위 축소 read-only inventory 1회 후 `ghidra_seed_hints` 기반 static-first 또는 사용자 판단
+   └─ static_first_ghidra_abi (`custom_engine`, 실행 가능한 OSS 언팩 후보 없음) -> `ghidra_seed_hints` 기반 ghidra-and-abi-analysis.md 직행
+5. 컨테이너·압축 후보 분류 (저장 구조 != 출력 구조)
    ├─ zlib/deflate, LZSS/LZ77, RLE, Huffman, XOR stream, rolling key, 다중 청크, 커스텀 테이블
    └─ `oss_unpack_candidates`(QuickBMS/GARbro/offzip 등) trial은 사전 감사·동의 게이트 후 read-only로만 실행
 6. 인코딩·폰트·스크립트 자산 분류
    └─ 출시 시기·지역 기준 소스 인코딩 후보(CP950/Big5, CP932/Shift-JIS, UTF-16LE, UTF-8) 기록
-7. 첫 최소 검증 명령 1개 선정 → <title>_profile.md/.json 작성
+7. 첫 최소 검증 명령 1개 선정 -> <title>_profile.md/.json 작성
 ```
 
 실패한 탐색(`zlib no hit`, `offzip no streams`, `XOR key length mismatch` 등)은 negative evidence로 남겨 같은 조건을 재시도하지 않는다.
@@ -43,8 +43,8 @@
 - `known_engine` / `strong_hypothesis`: `strong_magic_count >= 1` 또는 `unique_file_count >= 2` (매직 없는 레트로 엔진 포함, OSS 우선 분기 유지)
 - `unknown` / `weak_hypothesis`: `weak_path` 1건뿐이거나 최상위 2개 엔진이 강도와 파일 수 동점(`ERR_SCAN_MIXED_ENGINE_SIGNALS`)
 - `unknown` / `weak_hypothesis` (패킹 선행): 기성 엔진 시그니처가 0건이고 컨테이너와 레거시 실행파일 없이 패킹 신호만 감지된 경우
-- `custom_engine` / `weak_hypothesis`: 기성 엔진 시그니처가 0건이고 PE, 레거시 실행파일, 컨테이너 중 하나 이상이 존재할 때(위 패킹 선행 `unknown` 판정이 우선하며, 시그니처 부재만으로 `strong_hypothesis`를 부여하지 않는다)
-- 불완전 스캔(`coverage.complete == false` 또는 스캔 0건)이면 `status = "uncertain"`으로 두고 `negative_evidence`를 비운다. `small_unknown_peek_skipped > 0`이면 인벤토리 `coverage.complete`는 유지하되 `coverage.signature_peek_complete = false`와 `WARN_SCAN_PARTIAL_PEEK` 경고를 남기고 전체 부재 `negative_evidence` 3종을 억제한다.
+- `custom_engine` / `weak_hypothesis`: 기성 엔진 시그니처가 0건이고 PE, 레거시 실행파일, 컨테이너 중 하나 이상이 존재할 때 부여한다. 위 패킹 선행 `unknown` 판정이 우선하며, 시그니처 부재만으로 `strong_hypothesis`를 부여하지 않는다.
+- 불완전 스캔(`coverage.complete == false` 또는 스캔 0건)이면 `status = "uncertain"`으로 두고 `negative_evidence`를 비운다. `small_unknown_peek_skipped > 0`이면 `coverage.complete`는 유지하되 `coverage.signature_peek_complete = false`와 `WARN_SCAN_PARTIAL_PEEK` 경고를 남기고 전체 부재 `negative_evidence` 3종을 억제한다.
 
 아래 표의 자동 검출과 수동 확인 범위:
 - 바이너리 매직과 파일명/경로 규칙은 스캐너가 자동 검출한다.
@@ -114,10 +114,10 @@
 | --- | --- | --- |
 | 섹션 Shannon 엔트로피 | `< 6.5` | 일반 코드·데이터(비압축 추정) |
 | 섹션 Shannon 엔트로피 | `6.5 ~ 7.2` | 리소스 압축·난독화 혼합 가능성 |
-| 섹션 Shannon 엔트로피 | `>= 7.2` (`.rsrc` 제외 / `.rsrc`) | 일반 섹션은 `high_entropy`(`packed_or_encrypted_suspect`), `.rsrc`는 `rsrc_high_entropy`(`compressed_resource_section`)로 분리. 단, `PE32+`(x64/ARM64) 예외 테이블(`.pdata`/`.xpdata`)과 Unity 플러그인 경로(`_data/plugins/`)의 `lib_burst_generated.dll`은 휴리스틱 고엔트로피에서 제외하며 예외 발동 시 `no_pe_packing_signal_detected` 부재 근거도 억제한다(실제 패커·프로텍터 섹션명 탐지는 유지) |
+| 섹션 Shannon 엔트로피 | `>= 7.2` (`.rsrc` 제외 / `.rsrc`) | 일반 섹션은 `high_entropy`(`packed_or_encrypted_suspect`), `.rsrc`는 `rsrc_high_entropy`(`compressed_resource_section`)로 분리한다. 다만 `PE32+`(x64/ARM64) 예외 테이블(`.pdata`/`.xpdata`)과 Unity 플러그인 경로(`_data/plugins/`) `lib_burst_generated.dll`은 휴리스틱 고엔트로피에서 제외하며 예외 발동 시 `no_pe_packing_signal_detected` 부재 근거도 억제한다. 실제 패커와 프로텍터 섹션명 탐지는 유지한다. |
 | 가상 전용 섹션 | `SizeOfRawData == 0` AND `VirtualSize > 0` (`.bss`/`.tbss`/`bss`/`.tls`/`tls`, Unity 플러그인 경로 `_data/plugins/`의 `lib_burst_generated.dll` 제외) | 언팩 스텁 메모리 영역 의심 |
-| 일반 압축 패커 섹션 | `UPX0`/`UPX1`, `.aspack`/`.adata`, `.petite`, `pec1`/`pec2`(PECompact), `MEW`, `.nsp0`~`.nsp2`(NSPack), `.wwp32`(WWPack32), `.neolit`(Neolite), `.rlpack`(RLPack), `.mpress1`/`.mpress2`(MPRESS) | `UPX`는 정적 분석 참고본(`static_reference_only`) 후보, 나머지는 `unmapped_known_formats`로 보고(Detect It Easy 식별 권장). 단 동일 파일에 프로텍터가 공존하면 정적 언팩 후보도 보류 |
-| DRM·프로텍터 섹션 | `.vmp0`/`.vmp1`(VMProtect), `.themida`/`.winlice`(Themida/WinLicense), `.enigma1`/`.enigma2`(Enigma), `.aspr`(ASProtect), `.bind`(SteamStub), `.cms_t`/`.cms_d`/`.securom`(SecuROM), `stxt371`/`stxt774`(SafeDisc), `.sforce1`~`.sforce3`(StarForce) | 별도 `protector_signals`로 분리(`oss_unpack_candidates` 제외). 식별 및 정상 실행 관찰만 허용, DRM 우회·언팩·수정 EXE 재배포 금지 |
+| 일반 압축 패커 섹션 | `UPX0`/`UPX1`, `.aspack`/`.adata`, `.petite`, `pec1`/`pec2`(PECompact), `MEW`, `.nsp0`~`.nsp2`(NSPack), `.wwp32`(WWPack32), `.neolit`(Neolite), `.rlpack`(RLPack), `.mpress1`/`.mpress2`(MPRESS) | `UPX`는 정적 분석 참고본(`static_reference_only`) 후보로 보고 나머지는 `unmapped_known_formats`로 보고한다(Detect It Easy 식별 권장). 동일 파일에 프로텍터가 공존하면 정적 언팩 후보도 보류한다. |
+| DRM·프로텍터 섹션 | `.vmp0`/`.vmp1`(VMProtect), `.themida`/`.winlice`(Themida/WinLicense), `.enigma1`/`.enigma2`(Enigma), `.aspr`(ASProtect), `.bind`(SteamStub), `.cms_t`/`.cms_d`/`.securom`(SecuROM), `stxt371`/`stxt774`(SafeDisc), `.sforce1`~`.sforce3`(StarForce) | 별도 `protector_signals`로 분리하고 `oss_unpack_candidates`에서 제외한다. 식별과 정상 실행 관찰만 허용하며 DRM 우회, 언팩, 수정 EXE 재배포를 금지한다. |
 | PE 오버레이·Authenticode | DataDirectory index 4(file offset + size) 서명 테이블 제외 후 잔여 바이트 `>= 16B` | 서명 테이블과 8바이트 정렬 패딩을 오버레이 오인에서 제외하고 잔여 오버레이의 `overlay_magic` 검사 |
 | PE 포맷·CLR 헤더 | `PE32`(x86) vs `PE32+`(x64/ARM64), CLR DataDirectory RVA `!= 0` | `.NET` 관리 어셈블리 여부와 ABI 계열 1차 확정 |
 
@@ -169,8 +169,16 @@
 필수 항목:
 - `title_id`, `root_kind`별 상대 경로 규칙, `runtime_target`(스캐너 `runtime_target_candidates` 검증 후 확정), `static_reference`
 - `engine_class`(`known_engine` | `custom_engine` | `unknown`), `confidence`, `coverage`, `negative_evidence`, `recommended_next_step`
-- 스캐너 인계 필드: `oss_unpack_candidates`(1차 OSS 해제 후보), `protector_signals`(분리된 DRM·프로텍터 식별 신호), `unmapped_known_formats`(표준 아카이브, 미매핑 패커), `ghidra_seed_hints`(정적 분석 시드, 주의점, 앵커)
-- 점검기 판정 연동 필드(선택): `narrow_rescan_completed`(재스캔 수행 여부), `growth_supported`(런타임 확장 가능 여부), `budget_verified`/`runtime_budget_evidence`(trace 부재 시 주입된 `dev`/`artifact`/`game` 실재 파일 선언적 근거; JSON이면 비공란·오류 없음·타이틀 일치 확인, 표면별 성장 안전성은 프로젝트 분석 책임), `requires_glyph_registry`(커스텀 글리프 레지스트리 필수 여부)
+- 스캐너 인계 필드:
+  - `oss_unpack_candidates`: 1차 OSS 해제 후보
+  - `protector_signals`: 분리된 DRM 및 프로텍터 식별 신호
+  - `unmapped_known_formats`: 표준 아카이브 및 미매핑 패커
+  - `ghidra_seed_hints`: 정적 분석 시드, 주의점, 앵커
+- 점검기 판정 연동 필드(선택):
+  - `narrow_rescan_completed`: 재스캔 수행 여부
+  - `growth_supported`: 런타임 확장 가능 여부
+  - `budget_verified` 및 `runtime_budget_evidence`: trace 부재 시 주입된 `dev`/`artifact`/`game` 실재 파일 선언적 근거. JSON이면 비공란, 오류 없음, 타이틀 일치를 확인하며 표면별 성장 안전성은 프로젝트 분석 책임이다.
+  - `requires_glyph_registry`: 커스텀 글리프 레지스트리 필수 여부
 - 컨테이너, 압축, 인코딩, 폰트, 스크립트 후보 매트릭스(`evidence`, `confidence`, `next_test`)
 - `confirmed`, `strong_hypothesis`, `weak_hypothesis`, `unknown` 분리. 시리즈 선례는 로컬 증명 전까지 `strong_hypothesis` 또는 `weak_hypothesis`로 둔다.
 - 실행 가능한 다음 단일 검증 명령과 stale 무효화 조건(원본 해시 또는 게임 버전 변경)
@@ -204,6 +212,6 @@ Observation (<artifact_dir>/reports/)
 
 ## 다음 단계
 
-- **Ghidra Headless·ABI 교차검증·래퍼/Growth 게이트** → `ghidra-and-abi-analysis.md`
-- **다단 컨테이너 분해·Span Dedupe·무결성 리팩** → `container-and-repack-analysis.md`
-- **텍스트 표면 분류·UI Callsite 역추적** → `surface-and-runtime-ownership.md`
+- **Ghidra Headless, ABI 교차검증, 래퍼/Growth 게이트** -> `ghidra-and-abi-analysis.md`
+- **다단 컨테이너 분해, Span Dedupe, 무결성 리팩** -> `container-and-repack-analysis.md`
+- **텍스트 표면 분류, UI Callsite 역추적** -> `surface-and-runtime-ownership.md`

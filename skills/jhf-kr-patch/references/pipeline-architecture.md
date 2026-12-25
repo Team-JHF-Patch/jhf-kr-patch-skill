@@ -47,11 +47,11 @@
 | Stage | 의미 | 진입점 / 대표 command | 필수 경계 |
 | --- | --- | --- | --- |
 | `0` | 상태·진단·외부 검수 계약 | 패치 CLI: `diagnostics`(초기), `status --artifact <id>`, `save-check --artifact <id>`, `review-contract` | `<game_root>` 무변경 |
-| `1` | 정본 워크북·소스 변경 및 3단계 승격 | 패치 CLI: `preflight` → `prepare-promotion` → `promote` | CSV↔XLSX 0-diff, 프로필 확정 타깃 인코딩·글리프·placeholder 게이트 |
-| `2` | 봉인 아티팩트 빌드 | 패치 CLI: `build`(L0~L3 캐시, `--no-cache` 우회), `validate` | 루트 상대 `build_plan.json` + `source_provenance.json` |
+| `1` | 정본 워크북·소스 변경 및 3단계 승격 | 패치 CLI: `preflight` -> `prepare-promotion` -> `promote` | CSV <-> XLSX 0-diff, 프로필 확정 타깃 인코딩·글리프·placeholder 게이트 |
+| `2` | 봉인 아티팩트 빌드 | 패치 CLI: `build`(L0-L3 캐시, `--no-cache` 우회), `validate` | 루트 상대 `build_plan.json` + `source_provenance.json` |
 | `3` | 로컬 게임 적용 | 패치 CLI: `apply --artifact <id>` 또는 `build-apply` | 프로세스 이중 `STOPPED`, 순정 봉인 백업, rollback |
 | `4` | drop-in / 배포 번들 export | 패치 CLI: `export --artifact <id>`, `build-deployment-bundle`, `export-deployment-patches` | 채널(`candidate` vs `dev`)별 체크섬 계약 준수 |
-| `5T` | 릴리즈 시작 (`source-tag-first`) & `Human Gate 1` | `publication_guard begin` (`A1~A3`) → plan/노트 검토 (`B1~B3`) | 사용자 명시 요청, clean `main`, Gate 1 승인 전 `package` 금지 |
+| `5T` | 릴리즈 시작 (`source-tag-first`) & `Human Gate 1` | `publication_guard begin` (`A1-A3`) -> plan/노트 검토 (`B1-B3`) | 사용자 명시 요청, clean `main`, Gate 1 승인 전 `package` 금지 |
 | `5` | 릴리즈 패키징 | 패치 CLI: `package --artifact <id> --release-plan <plan.json>` (`B3`에서 승인·봉인된 release plan 사용; `dual-repo` 시 `candidate_stage stage` 병행) (`C1~C3`) | tag/commit/dirty 검증 + 동일 트랜잭션 Stage 6 |
 | `6` | clean/temp dir/ZIP 재검증 | 패치 CLI: `verify-package --artifact <id> --release-zip <zip>` | dir/ZIP 해시·복원 closure 검증 |
 | `7D` | 비공개 draft 업로드·재검증 | `publication_guard create-draft` + 인증 재다운로드 (`E1~E3`; `dual-repo`는 `D4` 수렴 후 진입) | `draft=true`·`make_latest=false`, API/CLI 전용 |
@@ -105,6 +105,6 @@ authoritative truth / structural owner
 
 ## 다음 단계
 
-- **경로 비의존 JSON 리포트·봉인 매니페스트 계약** → `report-contracts.md`
-- **워크북·원자적 IO·0-diff·3단계 정본 승격** → `workbook-and-promotion.md`
-- **Stage 2 봉인 빌드·비공개 격리 테스트 배포** → `build-deploy-and-verify.md`
+- **경로 비의존 JSON 리포트 및 봉인 매니페스트 계약** -> `report-contracts.md`
+- **워크북, 원자적 IO, 0-diff, 3단계 정본 승격** -> `workbook-and-promotion.md`
+- **Stage 2 봉인 빌드, 비공개 격리 테스트 배포** -> `build-deploy-and-verify.md`

@@ -10,7 +10,7 @@ description: >-
 
 # JHF KR Patch Analyze
 
-분석 트랙(`Phase 2~3B`)의 엔진·컨테이너 구조 판별, OSS 1차 해제 조율, Ghidra 정적 분석·추출 스캐폴딩, 런타임 대사 호출 구조 위임, 번역 측 기술 쟁점 해소를 전담하는 스킬이다.
+분석 트랙(`Phase 2-3B`)을 전담하는 스킬이다. 엔진과 컨테이너 구조 판별, OSS 1차 해제 조율, Ghidra 정적 분석과 추출 스캐폴딩, 런타임 대사 호출 구조 위임, 번역 측 기술 쟁점 해소를 다룬다.
 
 ## 목적과 컨텍스트 격리 경계
 
@@ -23,12 +23,12 @@ description: >-
 
 ## 진입 모드 2종
 
-1. **신규·정기 분석 (`Phase 2 -> 3A -> 3B`)**
-   - `Phase 2`: `game-engine-structure-scan`으로 read-only 구조 스캔을 실행하고, `oss_unpack_candidates`가 있으면 `game-engine-deep-research`로 사전 감사·별도 동의 아래 1차 해제 trial을 시도한다.
-   - `Phase 3A`: 자체 엔진이나 미해결 구조가 남으면 Ghidra Headless 시드, ABI 교차검증, 컨테이너 100% read-only 디코드 및 no-op round-trip, 인코딩·폰트 슬롯 스캐폴딩(커스텀 글리프 최초 시딩 포함, Phase 3 예외)으로 대사와 `stable_id` 추출을 확보한다.
-   - `Phase 3B`: 프로젝트별 차이가 큰 런타임 대사 호출 구조, UI callsite, `growth_supported` 해명은 모델·사용자 판단과 local tooling에 위임한다.
+1. **신규 및 정기 분석 (`Phase 2 -> 3A -> 3B`)**
+   - `Phase 2`: `game-engine-structure-scan`으로 read-only 구조 스캔을 실행한다. `oss_unpack_candidates`가 있으면 `game-engine-deep-research`로 사전 감사와 별도 동의 아래 1차 해제 trial을 시도한다.
+   - `Phase 3A`: 자체 엔진이나 미해결 구조가 남으면 Ghidra Headless 시드, ABI 교차검증, 컨테이너 100% read-only 디코드 및 no-op round-trip을 진행한다. 인코딩과 폰트 슬롯 스캐폴딩(커스텀 글리프 최초 시딩 포함, Phase 3 예외)으로 대사와 `stable_id` 추출을 확보한다.
+   - `Phase 3B`: 프로젝트마다 차이가 큰 런타임 대사 호출 구조, UI callsite, `growth_supported` 해명은 모델과 사용자 판단 및 local tooling에 위임한다.
 2. **번역 -> 분석 핸드오프 수신 (`jhf-kr-patch-localize`에서 전환)**
-   - `<title>_guide_state.md`(사용 시) 또는 `session_boot.md`와 `<title>_master_status.md`에 기록된 기술 쟁점(`needs_budget` growth·호출 구조, 화자·청자·분기 ID 기술 출처, 미확인·복원 불가 제어코드, `needs_glyph_registry` 폰트 슬롯·폭)과 요청 ID·대표 `stable_id`를 읽고 단일 변수씩 해명한다. 인물 관계·장면 근거 부족은 번역 측으로 되돌린다.
+   - `<title>_guide_state.md`(사용 시) 또는 `session_boot.md`와 `<title>_master_status.md`에 기록된 기술 쟁점과 요청 ID, 대표 `stable_id`를 읽고 단일 변수씩 해명한다. 대상 쟁점은 `needs_budget`(growth, 호출 구조), 화자·청자·분기 ID 기술 출처, 미확인이나 복원 불가 제어코드, `needs_glyph_registry`(폰트 슬롯, 폭)다. 인물 관계나 장면 근거 부족은 번역 측으로 되돌린다.
    - 해명하지 못한 요청은 `Handoff Queue`(사용 시)에 `unresolved`와 이유를 남겨 새 근거 없이 재전송되는 핑퐁을 막는다.
 
 ## 분석 7대 실행 원칙 및 가설·재분석 루프
@@ -42,12 +42,12 @@ description: >-
 7. **컨테이너 선행 검증**: 100% read-only 디코드, no-op round-trip, 물리 구간 중첩 차단을 먼저 통과한다.
 
 - **사용자 가설 우선 검증**: `<title>_guide_state.md`(사용 시)에 기록된 사용자 가설(`H-xxx`, `user`, `unverified`)은 안전 게이트 안에서 우선 검증한다.
-- **기각·실패 시 재분석 루프**: 실측과 다르거나 시도가 실패하면 `negative_evidence`를 기록해 동일 조건 반복을 막고, 허용된 범위의 공개 웹 리서치로 유사 사례·포맷 명세·OSS를 먼저 확인해 새 가설을 세워 재분석한다(무근거 2회 연속 실패 시 중단하고 보고한다).
+- **기각과 실패 시 재분석 루프**: 실측과 다르거나 시도가 실패하면 `negative_evidence`를 기록해 동일 조건 반복을 막는다. 허용 범위 안에서 공개 웹 리서치로 유사 사례, 포맷 명세, OSS를 먼저 확인한 뒤 새 가설을 세워 재분석한다. 무근거로 2회 연속 실패하면 중단하고 보고한다.
 
 ## 번역 전환 핸드오프 및 세션 플러시
 
-- **`3A` 완료 분기**: `active_track`이 이미 `localize`로 확정돼 있으면 재질문 없이 `jhf-kr-patch-localize`로 복귀한다. 미확정일 때만 "**분석**(`3B` 계속) vs **번역**(`jhf-kr-patch-localize`, `original_span_no_grow`) 전환 vs **병행**"을 물어 라우팅한다.
-- **핸드오프·복귀 플러시**: 번역 전환 또는 기술 쟁점 해소 후 복귀할 때는 `<title>_profile.json`(기술 정본 소유자), `<title>_guide_state.md`(사용 시: `active_track`, `translation_budget_mode`, `Handoff Queue`), `<title>_master_status.md`, `session_boot.md`에 아래 항목을 플러시하고 `jhf-kr-patch-localize`로 넘긴다.
+- **`3A` 완료 분기**: `active_track`이 이미 `localize`로 확정돼 있으면 재질문 없이 `jhf-kr-patch-localize`로 복귀한다. 미확정일 때만 **분석**(`3B` 계속), **번역**(`jhf-kr-patch-localize`, `original_span_no_grow`) 전환, **병행** 중 하나를 물어 라우팅한다.
+- **핸드오프와 복귀 플러시**: 번역 전환이나 기술 쟁점 해소 후 복귀할 때는 아래 항목을 상태 문서에 플러시하고 `jhf-kr-patch-localize`로 넘긴다. 대상 문서는 `<title>_profile.json`(기술 정본 소유자), `<title>_guide_state.md`(사용 시 `active_track`, `translation_budget_mode`, `Handoff Queue`), `<title>_master_status.md`, `session_boot.md`다.
   - 현재 `translation_budget_mode`(`original_span_no_grow` | `profile_verified_budget`)
   - 추출 산출물 논리 경로(`root_kind:rel_path`)와 해시
   - 확인된 인코딩·제어코드·바이트/폭 제약 및 검증된 폰트 슬롯

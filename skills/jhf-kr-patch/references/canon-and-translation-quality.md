@@ -56,8 +56,8 @@
 ## 조기 착수·분석 병행 번역 및 검수 흐름
 
 - **조기 착수**: 정적 분석(Phase 3A)에서 대사 추출과 `stable_id` 식별이 완료되면, 런타임 호출 구조 해명(Phase 3B) 완료를 기다리지 않고 캐논과 워크북을 먼저 생성해 번역 채우기·검수를 병행할 수 있다.
-- **미해명 표면의 원본 제약 (`no-grow`)**: 호출 구조나 `growth_supported`가 완전히 해명되지 않은 표면은 `encoding-and-font-analysis.md` 기준 확인된 `source_span_bytes`(원문 바이트 길이)와 `payload_budget_bytes`(슬롯 용량) 중 작은 쪽(`translation_budget_mode: original_span_no_grow`) 안에서 보수적으로 번역한다(글자수는 표시 폭 참고). 초과 시 자동 절단하지 않고 `abbrev_candidate`를 병기하거나 `needs_budget`으로 보류하며, `3B`와 프로필 근거가 검증된 표면만 `profile_verified_budget` 기준으로 재평가한다.
-- **번역·윤문·검수 실행**: 번역 트랙에서는 전용 정책 스킬 `jhf-kr-patch-localize`가 추출 대사에서 고유명사·인물 쌍 근거를 수집해 캐논 초안을 만들고, 인물 간 관계·호칭·말투를 대화형으로 다듬어 `approved` 확정한 뒤 초벌(`draft`) -> 기계 점검 -> 사람 교차검수(`reviewed`) -> 정본 승격(`preflight -> prepare-promotion -> promote`) 순으로 진행한다.
+- **미해명 표면의 원본 제약 (`no-grow`)**: 호출 구조나 `growth_supported`가 완전히 해명되지 않은 표면은 `encoding-and-font-analysis.md` 기준으로 보수적으로 번역한다. 확인된 `source_span_bytes`(원문 바이트 길이)와 `payload_budget_bytes`(슬롯 용량) 중 작은 쪽(`translation_budget_mode: original_span_no_grow`)을 적용하며, 글자수는 표시 폭 참고값으로 둔다. 초과 시 자동 절단하지 않고 `abbrev_candidate`를 병기하거나 `needs_budget`으로 보류하며, `3B`와 프로필 근거가 검증된 표면만 `profile_verified_budget` 기준으로 재평가한다.
+- **번역, 윤문, 검수 실행**: 전용 정책 스킬 `jhf-kr-patch-localize`가 추출 대사에서 고유명사와 인물 쌍 근거를 수집해 캐논 초안을 만든다. 인물 관계, 호칭, 말투를 대화형으로 다듬어 `approved`로 확정한 뒤 초벌(`draft`) -> 기계 점검 -> 사람 교차검수(`reviewed`) -> 정본 승격(`preflight -> prepare-promotion -> promote`) 순으로 진행한다.
 
 ## 번역 Row 상태 및 품질 Gate
 
@@ -83,5 +83,5 @@ Batch 운영 시 기계 초벌 batch와 사람 확정 review batch를 같은 파
 
 ## 다음 단계
 
-- **정본 승격 (`preflight → prepare-promotion → promote`)** → `workbook-and-promotion.md`
-- **글리프 레지스트리 시딩 및 폰트 품질 게이트** → `encoding-and-font-analysis.md`
+- **정본 승격 (`preflight -> prepare-promotion -> promote`)** -> `workbook-and-promotion.md`
+- **글리프 레지스트리 시딩 및 폰트 품질 게이트** -> `encoding-and-font-analysis.md`
