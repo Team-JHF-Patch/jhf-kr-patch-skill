@@ -18,7 +18,7 @@
   <a href="#레퍼런스">레퍼런스</a> &middot;
   <a href="#유의사항">유의사항</a> &middot;
   <a href="#개발과-기여">개발과 기여</a> &middot;
-  <a href="#라이선스">라이선스</a>
+  <a href="#문의-및-라이선스">문의 및 라이선스</a>
 </div>
 
 ---
@@ -33,11 +33,13 @@ PC와 레거시 게임의 한국어 패치를 진행할 때 반복되는 엔진 
 
 ### Claude Code
 
-Claude Code 2.1.275 이상에서는 아래 명령 한 줄로 마켓플레이스 설치를 마칠 수 있습니다.
+아래 명령으로 마켓플레이스에서 바로 설치합니다.
 
 ```text
 /plugin install jhf-kr-patch --marketplace Team-JHF-Patch/jhf-kr-patch-skill
 ```
+
+1단계 설치를 지원하지 않는 구버전에서는 `/plugin marketplace add Team-JHF-Patch/jhf-kr-patch-skill` 실행 뒤 `/plugin install jhf-kr-patch@jhf-kr-patch`로 설치합니다.
 
 컨텍스트를 아끼려면 패치 작업 세션에서만 `enabledPlugins`의 `jhf-kr-patch@jhf-kr-patch`를 `true`로 켜고, 평소에는 `false`로 내려 둡니다.
 
@@ -68,14 +70,14 @@ Claude Code 2.1.275 이상에서는 아래 명령 한 줄로 마켓플레이스 
 
 | 단계 | 문서 |
 | --- | --- |
-| 1. 환경·안전 | `workspace-and-path-contract.md`, `evidence-and-safety-gates.md` |
-| 2. 리서치·트리아지 | `skill-and-tool-research.md`, `engine-triage-and-profile.md` |
-| 3. 기술 분석 | `ghidra-and-abi-analysis.md`, `container-and-repack-analysis.md`, `surface-and-runtime-ownership.md` |
-| 4. 인코딩·폰트 | `encoding-and-font-analysis.md` |
-| 5. 파이프라인 | `pipeline-architecture.md`, `report-contracts.md` |
-| 6. 워크북·캐논 | `workbook-and-promotion.md`, `canon-and-translation-quality.md` |
-| 7. 런처·훅 | `launcher-and-runtime-hook.md` |
-| 8. 빌드·배포·릴리즈 | `build-deploy-and-verify.md`, `troubleshooting-and-repair.md`, `release-and-handoff.md` |
+| 1. 환경·안전 | [`workspace-and-path-contract.md`](skills/jhf-kr-patch/references/workspace-and-path-contract.md), [`evidence-and-safety-gates.md`](skills/jhf-kr-patch/references/evidence-and-safety-gates.md) |
+| 2. 리서치·트리아지 | [`skill-and-tool-research.md`](skills/jhf-kr-patch/references/skill-and-tool-research.md), [`engine-triage-and-profile.md`](skills/jhf-kr-patch/references/engine-triage-and-profile.md) |
+| 3. 기술 분석 | [`ghidra-and-abi-analysis.md`](skills/jhf-kr-patch/references/ghidra-and-abi-analysis.md), [`container-and-repack-analysis.md`](skills/jhf-kr-patch/references/container-and-repack-analysis.md), [`surface-and-runtime-ownership.md`](skills/jhf-kr-patch/references/surface-and-runtime-ownership.md) |
+| 4. 인코딩·폰트 | [`encoding-and-font-analysis.md`](skills/jhf-kr-patch/references/encoding-and-font-analysis.md) |
+| 5. 파이프라인 | [`pipeline-architecture.md`](skills/jhf-kr-patch/references/pipeline-architecture.md), [`report-contracts.md`](skills/jhf-kr-patch/references/report-contracts.md) |
+| 6. 워크북·캐논 | [`workbook-and-promotion.md`](skills/jhf-kr-patch/references/workbook-and-promotion.md), [`canon-and-translation-quality.md`](skills/jhf-kr-patch/references/canon-and-translation-quality.md) |
+| 7. 런처·훅 | [`launcher-and-runtime-hook.md`](skills/jhf-kr-patch/references/launcher-and-runtime-hook.md) |
+| 8. 빌드·배포·릴리즈 | [`build-deploy-and-verify.md`](skills/jhf-kr-patch/references/build-deploy-and-verify.md), [`troubleshooting-and-repair.md`](skills/jhf-kr-patch/references/troubleshooting-and-repair.md), [`release-and-handoff.md`](skills/jhf-kr-patch/references/release-and-handoff.md) |
 
 ## 유의사항
 
@@ -92,12 +94,12 @@ Claude Code 2.1.275 이상에서는 아래 명령 한 줄로 마켓플레이스 
 
 ```text
 pre-commit install
-python scripts/validate_skill_repo.py
+python -X utf8 scripts/validate_skill_repo.py --strict-tracked
 ```
 
 Codex 플러그인 메타데이터는 `.codex-plugin/plugin.json`을, Claude Code 호환 메타데이터는 `.claude-plugin/`을 사용합니다.
 
-## 라이선스
+## 문의 및 라이선스
 
 버그 제보와 개선 제안은 [GitHub Issues](https://github.com/Team-JHF-Patch/jhf-kr-patch-skill/issues)로 받습니다.
 
