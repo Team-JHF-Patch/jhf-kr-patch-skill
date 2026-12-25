@@ -56,8 +56,8 @@ python -m tooling.<pipeline_pkg>.cli review-contract
 | 단계 | 명령 (예시) | 동작·통과 기준 |
 | --- | --- | --- |
 | 1. `preflight` | `cli preflight ...` | read-only 사전 검사: 스키마, 충돌(`conflicts=0`), CSV↔XLSX 0-diff, 인코딩, placeholder/control code, 글리프 레지스트리 커버리지(커스텀 글리프 레지스트리 적용 타이틀 한정, 미시딩 시 `human_gate_extraction` 정지) |
-| 2. `prepare-promotion` | `cli prepare-promotion ...` | 승인 승격 단위를 루트 상대 `prepared-promotion-plan.json`으로 해시 봉인 |
-| 3. `promote` | `cli promote ...` | 봉인된 plan을 정본 워크북·mirror·레지스트리에 반영 |
+| 2. `prepare-promotion` | `cli prepare-promotion ...` | 승인 승격 단위를 루트 상대 `prepared-promotion-plan.json`(`target.title`, `human_reviewed`, 해시·엔트리)으로 봉인 |
+| 3. `promote` | `cli promote ...` | 봉인된 plan을 정본 워크북·mirror·레지스트리에 반영하고 완료 시 `promoted: true`/`status: "promoted"` 기록 |
 
 ### 파일 단위 교체 vs 다중 파일 승격 단위 일관성
 
