@@ -1,7 +1,7 @@
 {
   "name": "jhf-kr-patch",
   "version": "0.3.0",
-  "description": "Use when starting or advancing a PC or legacy game Korean localization patch; routes to 16 path-independent references across triage, RE, workbook promotion, launchers, QA, and release governance.",
+  "description": "Use when starting or advancing a PC or legacy game Korean localization patch; includes an interactive guided scaffold skill and routes to 16 path-independent references across triage, RE, workbook promotion, launchers, QA, and release governance.",
   "author": {
     "name": "Team JHF"
   },

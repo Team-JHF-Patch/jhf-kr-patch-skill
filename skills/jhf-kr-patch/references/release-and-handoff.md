@@ -142,7 +142,7 @@ Evidence: <A3 tag/commit|plan hash|ZIP sha|release/asset id>
 
 ## 핸드오프 (Repo-Local)
 
-- repo-local 기록: `tooling/notes/session_boot.md`, `<title>_master_status.md`, 필요 시 `templates/evidence-packet.md`, `<artifact_dir>/reports/*.json`.
+- repo-local 기록: `tooling/notes/session_boot.md`, `<title>_master_status.md`, `<title>_guide_state.md`(사용 시), 필요 시 `templates/evidence-packet.md`, `<artifact_dir>/reports/*.json`.
 - 충돌이나 상태 불일치가 발견되면 최신 repo-local 실측 증거와 `evidence-packet.md` 기록을 우선한다.
 
 ```markdown

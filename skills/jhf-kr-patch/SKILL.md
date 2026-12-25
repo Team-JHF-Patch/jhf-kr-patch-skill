@@ -11,10 +11,11 @@ PC와 레거시 게임 한국어 패치의 8단계 E2E 파이프라인 진입점
 
 ## 역할과 경계
 
-1. **단독 감지**: `game-engine-structure-scan`으로 엔진, 압축, 패커, 바이너리 구조를 read-only로 감지한다.
-2. **외부 OSS 1차 해제**: `oss_unpack_candidates`는 `game-engine-deep-research`로 외부 OSS 1차 언팩과 추출 trial을 시도한다.
-3. **Ghidra 및 런타임 스캐폴딩**: 미해결 구조는 `ghidra_seed_hints` 기반의 정적 분석과 런타임 일반론만 지원한다.
-4. **파이프라인 진입**: Stage 0~7P 부트스트랩을 연결한다. 심층 역공학, 커스텀 파서, 훅 구현은 모델과 사용자의 선택 및 프로젝트 local tooling에 위임한다.
+1. **단계 가이드**: `jhf-kr-patch-guide`로 인터뷰, 결정 문서화, 스캐폴딩을 진행한다.
+2. **단독 감지**: `game-engine-structure-scan`으로 엔진, 압축, 패커, 바이너리 구조를 read-only로 감지한다.
+3. **외부 OSS 1차 해제**: `oss_unpack_candidates`는 `game-engine-deep-research`로 외부 OSS 1차 언팩과 추출 trial을 시도한다.
+4. **Ghidra 및 런타임 스캐폴딩**: 미해결 구조는 `ghidra_seed_hints` 기반의 정적 분석과 런타임 일반론만 지원한다.
+5. **파이프라인 진입**: Stage 0~7P 부트스트랩을 연결한다. 심층 역공학, 커스텀 파서, 훅 구현은 모델과 사용자의 선택 및 프로젝트 local tooling에 위임한다.
 
 ## 경로 비의존 규칙
 
@@ -68,11 +69,11 @@ PC와 레거시 게임 한국어 패치의 8단계 E2E 파이프라인 진입점
 | 7. 안정화 | 단일 변수 보수 루프, 6단 복구 proof 기준표, 실전 함정 사전 | `references/troubleshooting-and-repair.md` |
 | 8. 릴리즈·인계 | Stage 5T->7P(단일/이중 저장소), `A1~E5`, Gate 1·2, claim, 핸드오프 | `references/release-and-handoff.md` |
 
-복합 런타임 proof나 다중 표면 작업은 `templates/evidence-packet.md`를 복사해 `tooling/notes/` 또는 `docs/`에 작성한다.
+복합 proof는 `templates/evidence-packet.md`, 단계·결정 로그는 `templates/guide-state.md`를 복사해 `tooling/notes/`에 작성한다.
 
 ## 호출 시 동작 방식
 
-엔진 미식별 게임은 `game-engine-structure-scan`을 먼저 실행한다. 후속 분기는 리포트의 `recommended_next_step` 단일 정본을 따르며, 웹 리서치, 도구 설치, 실행 동의는 서로 분리한다.
+신규 착수·단계 가이드·결정 문서화는 `jhf-kr-patch-guide`로 라우팅하고, 단일 기술 작업은 아래 순서를 따른다. 엔진 미식별 게임은 `game-engine-structure-scan`을 먼저 실행한다. 후속 분기는 리포트의 `recommended_next_step` 단일 정본을 따르며, 웹 리서치, 도구 설치, 실행 동의는 서로 분리한다.
 
 1. **현재 truth 확인**: `session_boot.md`, `tooling/notes/<title>_master_status.md`, `source_lock`이 있으면 먼저 확인한다. 없으면 신규 착수로 진행한다.
 2. **페이즈 분류**: 요청에 맞는 1~2개 페이즈를 고른다.

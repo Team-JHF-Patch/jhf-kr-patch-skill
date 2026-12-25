@@ -1,0 +1,4 @@
+interface:
+  display_name: "JHF KR Patch Guide"
+  short_description: "Interactive step-by-step Korean patch scaffold guide"
+  default_prompt: "Use $jhf-kr-patch-guide to inspect the current patch state, interview open decisions round by round, document decisions, and scaffold the next stage."

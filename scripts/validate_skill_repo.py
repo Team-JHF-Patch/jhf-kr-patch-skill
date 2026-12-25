@@ -24,6 +24,7 @@ EXPECTED_SKILLS = (
     "game-engine-deep-research",
     "game-engine-structure-scan",
     "jhf-kr-patch",
+    "jhf-kr-patch-guide",
 )
 EXPECTED_REF_COUNT = 16
 MAIN_SKILL_MAX_BYTES = 8 * 1024
@@ -481,7 +482,7 @@ def check_references(errors: list[str], cache: dict[Path, str | None]) -> tuple[
     tpl_path_re = re.compile(r"templates/([A-Za-z0-9._-]+\.md)")
     script_path_re = re.compile(
         r"(?<![A-Za-z0-9_/-])"
-        r"((?:(?:<skill_dir>|<scan_skill_dir>)/|(?:\.\./)+|\./|skills/[A-Za-z0-9._-]+/)?"
+        r"((?:(?:<skill_dir>|<scan_skill_dir>|<guide_skill_dir>)/|(?:\.\./)+|\./|skills/[A-Za-z0-9._-]+/)?"
         r"scripts/[A-Za-z0-9._/-]+\.py)"
         r"(?![A-Za-z0-9_]|\.[A-Za-z0-9_])"
     )
@@ -509,12 +510,18 @@ def check_references(errors: list[str], cache: dict[Path, str | None]) -> tuple[
                 )
         for script_tok in script_path_re.findall(text):
             cross_count += 1
-            if script_tok.startswith(("<skill_dir>/", "<scan_skill_dir>/")):
-                rest = script_tok.split("/", 1)[1]
-                cand_paths = [
-                    md_file.parent / rest,
-                    SKILLS_DIR / "game-engine-structure-scan" / rest,
-                ]
+            if script_tok.startswith(("<skill_dir>/", "<scan_skill_dir>/", "<guide_skill_dir>/")):
+                prefix, rest = script_tok.split("/", 1)
+                if prefix == "<guide_skill_dir>":
+                    cand_paths = [
+                        SKILLS_DIR / "jhf-kr-patch-guide" / rest,
+                        md_file.parent / rest,
+                    ]
+                else:
+                    cand_paths = [
+                        md_file.parent / rest,
+                        SKILLS_DIR / "game-engine-structure-scan" / rest,
+                    ]
             elif script_tok.startswith(("../", "./")):
                 cand_paths = [md_file.parent / script_tok]
             elif script_tok.startswith("skills/"):
@@ -911,56 +918,68 @@ def is_git_toplevel() -> bool:
 
 
 def check_bundled_scanners(errors: list[str], strict_tracked: bool = False) -> bool:
-    """Execute bundled scanner self-tests in isolated optimized mode and verify Git tracking."""
-    scanner = SKILLS_DIR / "game-engine-structure-scan" / "scripts" / "scan_game_structure.py"
-    resolved = ensure_inside_root(scanner, errors)
-    if resolved is None:
-        return False
-    if not resolved.is_file():
-        errors.append(f"ERR_SCANNER_SELFTEST: missing scanner {rel_display(scanner)}")
-        return False
+    """Execute bundled script self-tests in isolated optimized mode and verify Git tracking."""
+    bundled_scripts = (
+        SKILLS_DIR / "game-engine-structure-scan" / "scripts" / "scan_game_structure.py",
+        SKILLS_DIR / "jhf-kr-patch-guide" / "scripts" / "inspect_patch_state.py",
+    )
+    all_ok = True
+    git_top = is_git_toplevel()
+    for scanner in bundled_scripts:
+        resolved = ensure_inside_root(scanner, errors)
+        if resolved is None:
+            all_ok = False
+            continue
+        if not resolved.is_file():
+            errors.append(f"ERR_SCANNER_SELFTEST: missing scanner {rel_display(scanner)}")
+            all_ok = False
+            continue
 
-    rel = rel_display(scanner)
-    if is_git_toplevel():
+        rel = rel_display(scanner)
+        if git_top:
+            try:
+                track_proc = subprocess.run(
+                    ["git", "ls-files", "--error-unmatch", rel],
+                    cwd=ROOT,
+                    capture_output=True,
+                    check=False,
+                )
+                if track_proc.returncode != 0:
+                    if strict_tracked:
+                        errors.append(f"ERR_SCANNER_UNTRACKED: {rel} is not tracked by Git")
+                        all_ok = False
+                        continue
+                    print(f"WARN_SCANNER_UNTRACKED: {rel} is not tracked by Git", file=sys.stderr)
+            except OSError as exc:
+                if strict_tracked:
+                    errors.append(f"ERR_SCANNER_UNTRACKED: git tracking check failed for {rel}: {exc}")
+                    all_ok = False
+                    continue
+        elif strict_tracked:
+            errors.append(f"ERR_SCANNER_UNTRACKED: cannot verify Git tracking for {rel} outside Git toplevel")
+            all_ok = False
+            continue
+
         try:
-            track_proc = subprocess.run(
-                ["git", "ls-files", "--error-unmatch", rel],
+            proc = subprocess.run(
+                [sys.executable, "-I", "-B", "-O", "-X", "utf8", str(resolved), "--self-test"],
                 cwd=ROOT,
                 capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=30,
                 check=False,
             )
-            if track_proc.returncode != 0:
-                if strict_tracked:
-                    errors.append(f"ERR_SCANNER_UNTRACKED: {rel} is not tracked by Git")
-                    return False
-                print(f"WARN_SCANNER_UNTRACKED: {rel} is not tracked by Git", file=sys.stderr)
-        except OSError as exc:
-            if strict_tracked:
-                errors.append(f"ERR_SCANNER_UNTRACKED: git tracking check failed for {rel}: {exc}")
-                return False
-    elif strict_tracked:
-        errors.append(f"ERR_SCANNER_UNTRACKED: cannot verify Git tracking for {rel} outside Git toplevel")
-        return False
-
-    try:
-        proc = subprocess.run(
-            [sys.executable, "-I", "-B", "-O", "-X", "utf8", str(resolved), "--self-test"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=30,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        errors.append(f"ERR_SCANNER_SELFTEST: failed to execute {rel}: {exc}")
-        return False
-    if proc.returncode != 0 or (proc.stdout or "").strip() != "SELFTEST_OK":
-        detail = (proc.stderr or proc.stdout or "").strip().splitlines()
-        msg = detail[-1] if detail else f"exit={proc.returncode}"
-        errors.append(f"ERR_SCANNER_SELFTEST: {rel} failed ({msg})")
-        return False
-    return True
+        except (OSError, subprocess.SubprocessError) as exc:
+            errors.append(f"ERR_SCANNER_SELFTEST: failed to execute {rel}: {exc}")
+            all_ok = False
+            continue
+        if proc.returncode != 0 or (proc.stdout or "").strip() != "SELFTEST_OK":
+            detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+            msg = detail[-1] if detail else f"exit={proc.returncode}"
+            errors.append(f"ERR_SCANNER_SELFTEST: {rel} failed ({msg})")
+            all_ok = False
+    return all_ok
 
 
 def main() -> int:

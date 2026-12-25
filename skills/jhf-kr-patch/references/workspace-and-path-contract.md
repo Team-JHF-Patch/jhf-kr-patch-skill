@@ -48,6 +48,7 @@
     notes/
       session_boot.md               # 1-task 현재 작업 부트 계약
       <title>_master_status.md      # 1차 상태 문서 (필수)
+      <title>_guide_state.md        # 대화형 단계 가이드 및 결정 로그 (선택)
       <title>_profile.md            # 타이틀별 분석 프로필
       <title>_profile.json          # 프로필 기계 판독 정본
       <title>_evidence_packet.md    # 복합 표면·런타임 proof 상세 근거 (선택)

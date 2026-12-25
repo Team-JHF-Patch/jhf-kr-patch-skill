@@ -53,6 +53,7 @@
 | 파일명 패턴 | 역할 |
 | --- | --- |
 | `*_engine_structure_scan.json` | Phase 2 read-only 엔진·패킹·컨테이너·인코딩 초기 스캔 결과(상세 계약은 아래 섹션 참조) |
+| `*_guide_inspection.json` | 대화형 가이드용 Phase 1~8 read-only 산출물 상태 점검 결과(상세 계약은 아래 섹션 참조) |
 | `*_skill_tool_research.md` | Phase 2 외부 스킬·보조 도구 출처·커밋 SHA·사전 감사 결과 |
 | `*_known_engine_tool_matrix.md` | Phase 2 기성 엔진 및 감지된 압축·패커·미들웨어 1차 OSS unpacker/repacker 후보·trial 평가표 |
 | `<title>_profile.json` | Phase 2~3 per-title 분석 프로필 기계 판독 정본(공통 스키마 준용) |
@@ -98,6 +99,16 @@
 ### 에이전트·사람 작성 필드 (`<title>_profile.json` 승격 시)
 
 - 검증 후 확정된 `target.runtime_target`, `static_reference`, `L0~L4` 가설, `next_test`, 시리즈 선례 격리 근거, stale 무효화 조건.
+
+## `*_guide_inspection.json` 스키마 계약
+
+동봉 상태 점검기(`<guide_skill_dir>/scripts/inspect_patch_state.py`, `<guide_skill_dir>`=`jhf-kr-patch-guide`)는 호스트 절대경로 없이 공통 스키마 위에 아래 전용 필드를 출력한다.
+
+- `inspection_roots`: `dev`, `artifact`, `game`의 주입 여부(`provided` | `default_dev_analysis_out` | `not_provided`). 루트 자체는 `inputs: []`로 둔다.
+- `recommended_phase`, `recommended_stage_band`, `recommended_skill`, `recommended_references`: 가장 이른 미완료 Phase 기준 권장 다음 행동.
+- `phase_states`: Phase 1~8별 `status`(`pending` | `in_progress` | `needs_review` | `done`), `present_artifacts`, `missing_artifacts`, `notes`.
+- `recorded_decision_ids`, `open_decision_ids`, `missing_scaffolds`, `scan_summary`: `<title>_guide_state.md`의 `D-xxx` 결정과 스캔 요약.
+- 보수적 판정 불변식: `game_root` 중첩 시 `status="blocked"`(`failure_type="path_mismatch"`), 깨진 JSON 또는 불완전 스캔 시 `status="uncertain"`, 디스크 파일만으로 `proof_layers.runtime_visible`을 `"success"`로 승격하지 않고 `"pending"`으로 유지한다.
 
 ## 금지
 
