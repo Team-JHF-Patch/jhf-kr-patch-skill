@@ -9,6 +9,7 @@ import json
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -874,17 +875,33 @@ def run_self_tests(errors: list[str]) -> bool:
         ok = False
 
     gfm_positive = [
-        ("single-tilde-pair", "Phase 2~3B, Phase 4~5"),
-        ("punct-broken-bold", "**모드(`a`)**와"),
+        ("single-tilde-pair", "Phase 2~3B, Phase 4~5", "ERR_MD_GFM_TILDE"),
+        ("multiline-tilde-pair", "Phase 2~3B,\nPhase 4~5", "ERR_MD_GFM_TILDE"),
+        ("table-escaped-pipe-tilde", "| A | B |\n| --- | --- |\n| 1~2 \\| 3~4 | ok |", "ERR_MD_GFM_TILDE"),
+        ("punct-broken-bold", "**모드(`a`)**와", "ERR_MD_BROKEN_BOLD"),
+        ("code-end-broken-bold", "**`mode`**와", "ERR_MD_BROKEN_BOLD"),
+        ("unicode-punct-broken-bold", "**100%**는", "ERR_MD_BROKEN_BOLD"),
+        ("opening-broken-bold", "설정**(필수)**", "ERR_MD_BROKEN_BOLD"),
     ]
-    for name, sample in gfm_positive:
-        if not scan_markdown_gfm_issues(sample):
-            errors.append(f"ERR_SELFTEST_GFM_MISS: positive sample {name!r} was not detected")
+    for name, sample, expected_code in gfm_positive:
+        found_gfm = scan_markdown_gfm_issues(sample)
+        if not any(issue.startswith(expected_code) for issue in found_gfm):
+            errors.append(
+                f"ERR_SELFTEST_GFM_MISS: positive sample {name!r} expected {expected_code}, got {found_gfm}"
+            )
             ok = False
 
     gfm_negative = [
-        ("table-separate-cells", "| 4 (0~1) | Stage 0~7P |"),
+        ("table-separate-cells", "| Col1 | Col2 |\n| --- | --- |\n| 4 (0~1) | Stage 0~7P |"),
+        ("table-no-leading-pipe", "Col1 | Col2\n--- | ---\n2~3 | 4~5"),
+        ("single-tilde-once", "범위는 Phase 6~8입니다."),
+        ("escaped-tilde", "2\\~3, 4\\~5"),
+        ("spaced-tilde", "6.5 ~ 7.2, 7.2 ~ 8"),
+        ("double-backtick-code", "``2~3, 4~5``"),
+        ("nested-fence-4-ticks", "````md\n```\n2~3, 4~5\n```\n````"),
         ("clean-bold-outside-parens", "**모드**(`a`)와"),
+        ("clean-bold-before-code", "**모드!**`a`"),
+        ("clean-triple-emphasis", "***강조***와"),
     ]
     for name, sample in gfm_negative:
         found_gfm = scan_markdown_gfm_issues(sample)
@@ -959,42 +976,183 @@ def is_git_toplevel() -> bool:
         return False
 
 
+def _mask_inline_code(line: str) -> str:
+    """Mask inline code span interiors while preserving outer backtick delimiters."""
+    out: list[str] = []
+    i = 0
+    n = len(line)
+    while i < n:
+        if line[i] == "\\" and i + 1 < n and line[i + 1] == "`":
+            out.append(line[i:i + 2])
+            i += 2
+            continue
+        if line[i] != "`":
+            out.append(line[i])
+            i += 1
+            continue
+        j = i
+        while j < n and line[j] == "`":
+            j += 1
+        tick_len = j - i
+        search = j
+        close_start = -1
+        while search < n:
+            if line[search] == "`":
+                k = search
+                while k < n and line[k] == "`":
+                    k += 1
+                if k - search == tick_len:
+                    close_start = search
+                    break
+                search = k
+            else:
+                search += 1
+        if close_start != -1:
+            out.append(line[i:j])
+            out.append("C" * (close_start - j))
+            out.append(line[close_start:close_start + tick_len])
+            i = close_start + tick_len
+        else:
+            out.append(line[i:j])
+            i = j
+    return "".join(out)
+
+
+def _is_punct_or_symbol(ch: str) -> bool:
+    return unicodedata.category(ch)[0] in ("P", "S")
+
+
+def _is_word_char(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def _count_active_single_tildes(seg: str) -> int:
+    # Neutralize odd-backslash-escaped tildes and ignore standalone whitespace-bounded '~'.
+    unescaped = re.sub(r"(?<!\\)(?:\\\\)*\\~", lambda m: " " * len(m.group(0)), seg)
+    count = 0
+    for m in re.finditer(r"(?<!~)~(?!~)", unescaped):
+        pos = m.start()
+        left_ws = pos == 0 or unescaped[pos - 1].isspace()
+        right_ws = pos + 1 == len(unescaped) or unescaped[pos + 1].isspace()
+        if left_ws and right_ws:
+            continue
+        count += 1
+    return count
+
+
 def scan_markdown_gfm_issues(text: str) -> list[str]:
-    """Detect GFM single-tilde strikethrough pairs and CommonMark punctuation-broken bold."""
+    """Detect GFM single-tilde strikethrough pairs and single-level CommonMark punctuation-broken bold."""
     issues: list[str] = []
+    fence_open_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+    fence_close_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})[ \t]*$")
+    table_sep_re = re.compile(r"^[ ]{0,3}\|?[ \t]*:?-{3,}:?[ \t]*(\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*$")
+    hr_re = re.compile(r"^[ ]{0,3}([-*_])(?:\s*\1){2,}\s*$")
+    heading_re = re.compile(r"^[ ]{0,3}#{1,6}(?:\s|$)")
+    list_item_re = re.compile(r"^[ ]{0,3}(?:[-*+]|\d+[.)])\s+")
+    blockquote_re = re.compile(r"^[ ]{0,3}>")
+    bold_span_re = re.compile(r"(?<!\*)\*\*(?![\s*])(.+?)(?<![\s*])\*\*(?!\*)")
+
     in_fence = False
     fence_char = ""
-    single_tilde_re = re.compile(r"(?<!~)~(?!~)")
-    bold_span_re = re.compile(r"\*\*(?!\s)(.+?)(?<!\s)\*\*")
-    punct_chars = set(")]}.,:;!?\"'\u201d\u2019")
-    word_char_re = re.compile(r"[가-힣A-Za-z0-9]")
-
+    fence_len = 0
+    lines_meta: list[tuple[int, str, bool]] = []
     for lineno, line in enumerate(text.splitlines(), start=1):
-        stripped = line.lstrip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            ch = stripped[0]
-            if not in_fence:
-                in_fence = True
-                fence_char = ch
-            elif ch == fence_char:
+        if not in_fence:
+            m_open = fence_open_re.match(line)
+            if m_open:
+                marker, info = m_open.group(1), m_open.group(2)
+                if not (marker[0] == "`" and "`" in info):
+                    in_fence = True
+                    fence_char = marker[0]
+                    fence_len = len(marker)
+                    lines_meta.append((lineno, line, True))
+                    continue
+            lines_meta.append((lineno, line, False))
+        else:
+            m_close = fence_close_re.match(line)
+            if m_close and m_close.group(1)[0] == fence_char and len(m_close.group(1)) >= fence_len:
                 in_fence = False
                 fence_char = ""
+                fence_len = 0
+            lines_meta.append((lineno, line, True))
+
+    para_buf: list[tuple[int, str]] = []
+    prev_was_table = False
+
+    def flush_para() -> None:
+        if not para_buf:
+            return
+        combined = " ".join(part for _, part in para_buf)
+        if _count_active_single_tildes(combined) >= 2:
+            issues.append(f"ERR_MD_GFM_TILDE: line {para_buf[0][0]}")
+        para_buf.clear()
+
+    total = len(lines_meta)
+    for idx, (lineno, line, is_fence) in enumerate(lines_meta):
+        if is_fence:
+            flush_para()
+            prev_was_table = False
             continue
-        if in_fence:
+        stripped = line.lstrip()
+        if not stripped:
+            flush_para()
+            prev_was_table = False
             continue
 
-        cleaned = re.sub(r"`[^`]*`", lambda m: "C" * len(m.group(0)), line)
-        segments = cleaned.split("|") if stripped.startswith("|") else [cleaned]
-        for seg in segments:
-            if len(single_tilde_re.findall(seg)) >= 2:
-                issues.append(f"ERR_MD_GFM_TILDE: line {lineno}")
-                break
+        cleaned = _mask_inline_code(line)
+        has_unescaped_pipe = bool(re.search(r"(?<!\\)\|", cleaned))
+        next_is_sep = (
+            idx + 1 < total
+            and not lines_meta[idx + 1][2]
+            and bool(table_sep_re.match(lines_meta[idx + 1][1]))
+        )
+        is_table_row = (
+            stripped.startswith("|")
+            or (has_unescaped_pipe and (prev_was_table or next_is_sep))
+        )
+
+        if is_table_row:
+            flush_para()
+            prev_was_table = True
+            for cell in re.split(r"(?<!\\)\|", cleaned):
+                if _count_active_single_tildes(cell) >= 2:
+                    issues.append(f"ERR_MD_GFM_TILDE: line {lineno}")
+                    break
+        else:
+            prev_was_table = False
+            if hr_re.match(line):
+                flush_para()
+            elif heading_re.match(line):
+                flush_para()
+                if _count_active_single_tildes(cleaned) >= 2:
+                    issues.append(f"ERR_MD_GFM_TILDE: line {lineno}")
+            elif list_item_re.match(line) or blockquote_re.match(line):
+                flush_para()
+                para_buf.append((lineno, cleaned))
+            else:
+                para_buf.append((lineno, cleaned))
+
         for m in bold_span_re.finditer(cleaned):
             inner = m.group(1)
+            start_pos = m.start()
             end_pos = m.end()
-            if inner and inner[-1] in punct_chars and end_pos < len(cleaned) and word_char_re.match(cleaned[end_pos]):
+            closing_broken = (
+                inner
+                and _is_punct_or_symbol(inner[-1])
+                and end_pos < len(cleaned)
+                and _is_word_char(cleaned[end_pos])
+            )
+            opening_broken = (
+                inner
+                and _is_punct_or_symbol(inner[0])
+                and start_pos > 0
+                and _is_word_char(cleaned[start_pos - 1])
+            )
+            if closing_broken or opening_broken:
                 issues.append(f"ERR_MD_BROKEN_BOLD: line {lineno}")
                 break
+
+    flush_para()
     return issues
 
 

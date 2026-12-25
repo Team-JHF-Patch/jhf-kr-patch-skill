@@ -12,13 +12,13 @@
 - **스캐너 정밀화 (`skills/game-engine-structure-scan/scripts/scan_game_structure.py`)**:
   - 불완전 또는 0건 스캔(`scan_complete == false`) 시 `recommended_next_step`을 `narrow_rescan_once_then_static_first`로 통일했습니다.
   - Unity Mono/IL2CPP 증거에 따라 OSS 도구를 분기해 Mono 전용 타이틀에는 `ILSpy`·`dnSpyEx`를 제안하고 IL2CPP 전용 도구(`Il2CppDumper`, `Cpp2IL`)를 제외합니다.
-  - x64 예외 처리 메타데이터 섹션(`.pdata`, `.xpdata`)과 Unity Burst 컴파일 산출물(`lib_burst_generated.dll`)의 휴리스틱 고엔트로피·가상 섹션 오탐을 분리했습니다(실제 패커·프로텍터 섹션명 탐지는 그대로 유지).
+  - `PE32+`(x64/ARM64) 예외 처리 메타데이터 섹션(`.pdata`, `.xpdata`)과 Unity 플러그인 경로(`_data/plugins/`)의 Burst 컴파일 산출물(`lib_burst_generated.dll`)에 대한 휴리스틱 고엔트로피·가상 섹션 오탐을 분리하고, 예외 발동 시 `no_pe_packing_signal_detected` 부재 근거를 억제했습니다(실제 패커·프로텍터 섹션명 탐지는 그대로 유지).
   - 결정적 합성 회귀 `--self-test`를 27케이스로 확장했습니다.
 - **상태 점검기·문서 정비**:
-  - `skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py`: `static_first` 경로에서 Phase 2 완료 시 불필요한 OSS 매트릭스·리서치 누락 표기를 제거하고 `--self-test` 36케이스를 추가했습니다.
-  - `skills/jhf-kr-patch/references/workspace-and-path-contract.md`: 초기 read-only 탐색 예외(`source_lock` 우선 기록 및 Phase 1 합의 `skipped`, Phase 6 전 순정 봉인)를 명시했습니다.
+  - `skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py`: `static_first` 경로에서 Phase 2 완료 시 불필요한 OSS 매트릭스·리서치 누락 표기를 제거하되 재스캔 후 프로필 `known_engine` 확정 시에는 유지하도록 정리하고 `--self-test`를 36케이스로 확장했습니다.
+  - `skills/jhf-kr-patch/references/workspace-and-path-contract.md`: 초기 read-only 탐색 예외(`source_lock` 최소 필드 유지·`baseline=unverified`·`--game-root` 전달·Phase 1 합의 `skipped` 및 Phase 5/6 전 순정 봉인·readiness 재검증)를 명시했습니다.
 - **GFM 렌더링 검증 가드 (`scripts/validate_skill_repo.py`)**:
-  - `EXPECTED_VERSION="0.4.1"`로 갱신하고, 마크다운 문서의 단일 틸드 취소선(`ERR_MD_GFM_TILDE`)과 구두점 인접 깨진 강조(`ERR_MD_BROKEN_BOLD`) 자동 검사를 추가했습니다.
+  - `EXPECTED_VERSION="0.4.1"`로 갱신하고, 마크다운 문서의 단일 틸드 취소선(`ERR_MD_GFM_TILDE`, 문단·코드펜스·표 셀·이스케이프·공백 경계 포함)과 구두점 인접 여는/닫는 강조 깨짐(`ERR_MD_BROKEN_BOLD`) 자동 검사를 추가했습니다.
 
 ## 0.4.0 - 2026-12-25
 

@@ -17,7 +17,7 @@
 4. 기성 엔진·알려진 포맷 1차 OSS 분기 (`recommended_next_step` 기준)
    ├─ oss_first_unpack_known_engine (`known_engine`) → game-engine-deep-research 로 엔진 OSS 1차 언팩/추출 trial (설치·실행 동의 및 추가 웹 리서치 동의 분리)
    ├─ oss_first_unpack_known_format_then_ghidra (커스텀 엔진 + 실행 가능한 `oss_unpack_candidates` 존재) → 해당 압축/패커/미들웨어 OSS 1차 해제 trial 후 미해결만 `ghidra_seed_hints` 기반 Ghidra 분석으로 인계
-   ├─ narrow_rescan_once_then_static_first (`unknown`) → 범위 축소 read-only inventory 1회 후 `ghidra_seed_hints` 기반 static-first 또는 사용자 판단
+   ├─ narrow_rescan_once_then_static_first (불완전·0건 스캔 최우선, 또는 `unknown`) → 범위 축소 read-only inventory 1회 후 `ghidra_seed_hints` 기반 static-first 또는 사용자 판단
    └─ static_first_ghidra_abi (`custom_engine`, 실행 가능한 OSS 언팩 후보 없음) → `ghidra_seed_hints` 기반 ghidra-and-abi-analysis.md 직행
 5. 컨테이너·압축 후보 분류 (저장 구조 ≠ 출력 구조)
    ├─ zlib/deflate, LZSS/LZ77, RLE, Huffman, XOR stream, rolling key, 다중 청크, 커스텀 테이블
@@ -114,8 +114,8 @@
 | --- | --- | --- |
 | 섹션 Shannon 엔트로피 | `< 6.5` | 일반 코드·데이터(비압축 추정) |
 | 섹션 Shannon 엔트로피 | `6.5 ~ 7.2` | 리소스 압축·난독화 혼합 가능성 |
-| 섹션 Shannon 엔트로피 | `>= 7.2` (`.rsrc` 제외 / `.rsrc`) | 일반 섹션은 `high_entropy`(`packed_or_encrypted_suspect`), `.rsrc`는 `rsrc_high_entropy`(`compressed_resource_section`)로 분리 |
-| 가상 전용 섹션 | `SizeOfRawData == 0` AND `VirtualSize > 0` (`.bss`/`.tbss`/`bss`/`.tls`/`tls` 제외) | 언팩 스텁 메모리 영역 의심 |
+| 섹션 Shannon 엔트로피 | `>= 7.2` (`.rsrc` 제외 / `.rsrc`) | 일반 섹션은 `high_entropy`(`packed_or_encrypted_suspect`), `.rsrc`는 `rsrc_high_entropy`(`compressed_resource_section`)로 분리. 단, `PE32+`(x64/ARM64) 예외 테이블(`.pdata`/`.xpdata`)과 Unity 플러그인 경로(`_data/plugins/`)의 `lib_burst_generated.dll`은 휴리스틱 고엔트로피에서 제외하며 예외 발동 시 `no_pe_packing_signal_detected` 부재 근거도 억제한다(실제 패커·프로텍터 섹션명 탐지는 유지) |
+| 가상 전용 섹션 | `SizeOfRawData == 0` AND `VirtualSize > 0` (`.bss`/`.tbss`/`bss`/`.tls`/`tls`, Unity 플러그인 경로 `_data/plugins/`의 `lib_burst_generated.dll` 제외) | 언팩 스텁 메모리 영역 의심 |
 | 일반 압축 패커 섹션 | `UPX0`/`UPX1`, `.aspack`/`.adata`, `.petite`, `pec1`/`pec2`(PECompact), `MEW`, `.nsp0`~`.nsp2`(NSPack), `.wwp32`(WWPack32), `.neolit`(Neolite), `.rlpack`(RLPack), `.mpress1`/`.mpress2`(MPRESS) | `UPX`는 정적 분석 참고본(`static_reference_only`) 후보, 나머지는 `unmapped_known_formats`로 보고(Detect It Easy 식별 권장). 단 동일 파일에 프로텍터가 공존하면 정적 언팩 후보도 보류 |
 | DRM·프로텍터 섹션 | `.vmp0`/`.vmp1`(VMProtect), `.themida`/`.winlice`(Themida/WinLicense), `.enigma1`/`.enigma2`(Enigma), `.aspr`(ASProtect), `.bind`(SteamStub), `.cms_t`/`.cms_d`/`.securom`(SecuROM), `stxt371`/`stxt774`(SafeDisc), `.sforce1`~`.sforce3`(StarForce) | 별도 `protector_signals`로 분리(`oss_unpack_candidates` 제외). 식별 및 정상 실행 관찰만 허용, DRM 우회·언팩·수정 EXE 재배포 금지 |
 | PE 오버레이·Authenticode | DataDirectory index 4(file offset + size) 서명 테이블 제외 후 잔여 바이트 `>= 16B` | 서명 테이블과 8바이트 정렬 패딩을 오버레이 오인에서 제외하고 잔여 오버레이의 `overlay_magic` 검사 |

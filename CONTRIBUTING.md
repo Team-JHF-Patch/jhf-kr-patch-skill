@@ -63,7 +63,7 @@ python -X utf8 -O skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py --sel
 
 `pre-commit install`은 `.pre-commit-config.yaml`에 따라 `pre-commit`(`scripts/validate_skill_repo.py --strict-tracked`)과 `commit-msg`(`scripts/check_commit_msg.py`) 훅을 함께 등록합니다.
 
-검증기는 경로·시크릿·이메일·사설 IP 누수, 선택적 로컬 비추적 차단 패턴(`.jhf-kr-patch/extra_leak_patterns.txt`), EOF 개행, 6개 스킬의 frontmatter·`openai.yaml`·`SKILL.md` 크기 상한, 상대 링크와 고아 파일, `README.md` 16개 레퍼런스 목록 일치, 매니페스트 3종 정체성, 격리·최적화 모드 동봉 스크립트 2종 `--self-test`를 확인합니다.
+검증기는 경로·시크릿·이메일·사설 IP 누수, 선택적 로컬 비추적 차단 패턴(`.jhf-kr-patch/extra_leak_patterns.txt`), EOF 개행, 마크다운 GFM 렌더링 안전성(단일 틸드 취소선·구두점 인접 강조 깨짐), 6개 스킬의 frontmatter·`openai.yaml`·`SKILL.md` 크기 상한, 상대 링크와 고아 파일, `README.md` 16개 레퍼런스 목록 일치, 매니페스트 3종 정체성, 격리·최적화 모드 동봉 스크립트 2종 `--self-test`를 확인합니다.
 
 매니페스트나 스킬 구조를 바꿨다면 로컬에 해당 도구가 있을 때 아래 호환성 검사도 함께 실행합니다.
 

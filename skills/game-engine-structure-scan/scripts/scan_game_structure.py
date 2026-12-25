@@ -641,6 +641,13 @@ def parse_pe_file(path: Path, rel_path: str, hash_max_bytes: int) -> tuple[dict[
             public_sections: list[dict[str, Any]] = []
             packing_hits: list[dict[str, Any]] = []
             max_entropy = 0.0
+            heuristic_exemptions = 0
+            rl_norm = "/" + rel_path.lower()
+            is_benign_compiled = (
+                rl_norm.rsplit("/", 1)[-1] in KNOWN_BENIGN_COMPILED_DLL_NAMES
+                and "_data/plugins/" in rl_norm
+            )
+            is_pe32_plus = pe_format == "PE32+"
 
             for idx in range(len(sec_raw) // 40):
                 base = idx * 40
@@ -668,7 +675,6 @@ def parse_pe_file(path: Path, rel_path: str, hash_max_bytes: int) -> tuple[dict[
                 })
 
                 name_lower = name.lower()
-                is_benign_compiled = rel_path.rsplit("/", 1)[-1].lower() in KNOWN_BENIGN_COMPILED_DLL_NAMES
                 for marker, packer_name in PACKER_SECTION_SIGNATURES:
                     if name_lower == marker:
                         packing_hits.append({
@@ -685,20 +691,25 @@ def parse_pe_file(path: Path, rel_path: str, hash_max_bytes: int) -> tuple[dict[
                             "packer_hint": "compressed_resource_section",
                             "detail": f"{name}:{sample_ent}",
                         })
-                    elif name_lower not in HIGH_ENTROPY_METADATA_SECTIONS and not is_benign_compiled:
+                    elif (is_pe32_plus and name_lower in HIGH_ENTROPY_METADATA_SECTIONS) or is_benign_compiled:
+                        heuristic_exemptions += 1
+                    else:
                         packing_hits.append({
                             "rel_path": rel_path,
                             "signal": "high_entropy",
                             "packer_hint": "packed_or_encrypted_suspect",
                             "detail": f"{name}:{sample_ent}",
                         })
-                if rsize == 0 and vsize > 0 and name_lower not in VIRTUAL_ONLY_BENIGN_SECTIONS and not is_benign_compiled:
-                    packing_hits.append({
-                        "rel_path": rel_path,
-                        "signal": "virtual_only_section",
-                        "packer_hint": "unpack_stub_suspect",
-                        "detail": f"{name}:vsize={vsize}",
-                    })
+                if rsize == 0 and vsize > 0 and name_lower not in VIRTUAL_ONLY_BENIGN_SECTIONS:
+                    if is_benign_compiled:
+                        heuristic_exemptions += 1
+                    else:
+                        packing_hits.append({
+                            "rel_path": rel_path,
+                            "signal": "virtual_only_section",
+                            "packer_hint": "unpack_stub_suspect",
+                            "detail": f"{name}:vsize={vsize}",
+                        })
 
             imports: list[str] = []
             if import_rva:
@@ -828,6 +839,7 @@ def parse_pe_file(path: Path, rel_path: str, hash_max_bytes: int) -> tuple[dict[
                 "imports": imports,
                 "tail_tag": tail_tag,
                 "packing_hits": packing_hits,
+                "heuristic_exemptions": heuristic_exemptions,
             }, "ok"
     except OSError:
         return None, "io_error"
@@ -2160,6 +2172,7 @@ def scan_game_root(
     legacy_skipped_by_limit = 0
     small_unknown_peek_skipped = 0
     malformed_pe_count = 0
+    heuristic_packing_exemptions = 0
     truncated = False
     surrogate_warned = False
     visited_dirs: set[Path] = set()
@@ -2362,6 +2375,7 @@ def scan_game_root(
                 pe_info, pe_status = parse_pe_file(fpath, rel_path, hash_max_bytes)
                 if pe_status == "ok" and pe_info is not None:
                     packing_signals.extend(pe_info.pop("packing_hits", []))
+                    heuristic_packing_exemptions += int(pe_info.pop("heuristic_exemptions", 0))
                     pe_binaries.append(pe_info)
                     if pe_info.get("tail_tag") == "GDPC":
                         add_evidence(engine_ev, "godot", "gdpc_magic", rel_path, strength="strong_magic")
@@ -2535,6 +2549,7 @@ def scan_game_root(
             not packing_signals
             and managed_dlls_skipped_by_limit == 0
             and malformed_pe_count == 0
+            and heuristic_packing_exemptions == 0
         ):
             negative_evidence.append("no_pe_packing_signal_detected")
         if not mw_signals:
@@ -3191,18 +3206,46 @@ def run_self_test() -> int:
         ui_tools = [t["name"] for c in ui_rep["oss_unpack_candidates"] if c["detected_key"] == "unity" for t in c["candidate_tools"]]
         check("Il2CppDumper" in ui_tools and "Cpp2IL" in ui_tools, f"unity il2cpp tools missing: {ui_tools}")
 
-        # 27. .pdata high-entropy and benign lib_burst_generated.dll skip heuristic noise, but keep real protector detection.
+        mx_dir = base / "unity_mixed"
+        (mx_dir / "A_Data" / "il2cpp_data" / "Metadata").mkdir(parents=True)
+        (mx_dir / "UnityPlayer.dll").write_bytes(pe_stub)
+        (mx_dir / "mono-2.0-bdwgc.dll").write_bytes(pe_stub)
+        (mx_dir / "GameAssembly.dll").write_bytes(pe_stub)
+        (mx_dir / "A_Data" / "il2cpp_data" / "Metadata" / "global-metadata.dat").write_bytes(b"\xaf\x1b\xb1\xfa" + b"\x00" * 32)
+        mx_rep = scan_game_root(mx_dir, "mx_test", 1000, 8)
+        mx_tools = [t["name"] for c in mx_rep["oss_unpack_candidates"] if c["detected_key"] == "unity" for t in c["candidate_tools"]]
+        check("Il2CppDumper" in mx_tools and "Cpp2IL" in mx_tools, f"unity mixed should prefer il2cpp tools: {mx_tools}")
+
+        # 27. Scoped PE32+ metadata and Unity plugins Burst DLL suppress heuristic noise and no-packing claim, while keeping negative/protector checks.
         bn_dir = base / "benign_heur"
-        bn_dir.mkdir(parents=True)
+        (bn_dir / "A_Data" / "Plugins" / "x86_64").mkdir(parents=True)
+        (bn_dir / "B_Data" / "Plugins").mkdir(parents=True)
         rand_sec = rng.randbytes(4096)
         (bn_dir / "Shipping.exe").write_bytes(build_synthetic_pe(b".pdata", rand_sec, pe32_plus=True))
-        (bn_dir / "lib_burst_generated.dll").write_bytes(build_synthetic_pe(b".data", b""))
+        (bn_dir / "Shipping2.exe").write_bytes(build_synthetic_pe(b".xpdata", rand_sec, pe32_plus=True))
+        (bn_dir / "A_Data" / "Plugins" / "x86_64" / "lib_burst_generated.dll").write_bytes(build_synthetic_pe(b".data", rand_sec))
+        (bn_dir / "B_Data" / "Plugins" / "lib_burst_generated.dll").write_bytes(build_synthetic_pe(b".data", b""))
         bn_rep = scan_game_root(bn_dir, "bn_test", 1000, 8)
         check(bn_rep["packing_signals"] == [], f"unexpected heuristic noise: {bn_rep['packing_signals']}")
+        check(
+            "no_pe_packing_signal_detected" not in bn_rep["negative_evidence"],
+            "heuristic exemption must suppress no_pe_packing_signal_detected",
+        )
+
+        bn_neg_dir = base / "benign_heur_neg"
+        (bn_neg_dir / "misc").mkdir(parents=True)
+        (bn_neg_dir / "x86_pdata.exe").write_bytes(build_synthetic_pe(b".pdata", rand_sec, pe32_plus=False))
+        (bn_neg_dir / "misc" / "lib_burst_generated.dll").write_bytes(build_synthetic_pe(b".text", rand_sec))
+        bn_neg_rep = scan_game_root(bn_neg_dir, "bn_neg_test", 1000, 8)
+        neg_hits = {ps["rel_path"] for ps in bn_neg_rep["packing_signals"] if ps["signal"] == "high_entropy"}
+        check(
+            "x86_pdata.exe" in neg_hits and "misc/lib_burst_generated.dll" in neg_hits,
+            f"out-of-scope PE heuristics should still flag high_entropy: {bn_neg_rep['packing_signals']}",
+        )
 
         bp_dir = base / "burst_protected"
-        bp_dir.mkdir(parents=True)
-        (bp_dir / "lib_burst_generated.dll").write_bytes(build_synthetic_pe(b".vmp0", b"V" * 64))
+        (bp_dir / "A_Data" / "Plugins" / "x86_64").mkdir(parents=True)
+        (bp_dir / "A_Data" / "Plugins" / "x86_64" / "lib_burst_generated.dll").write_bytes(build_synthetic_pe(b".vmp0", b"V" * 64))
         bp_rep = scan_game_root(bp_dir, "bp_test", 1000, 8)
         check(any(ps["protector"] == "VMProtect" for ps in bp_rep["protector_signals"]), "protector on burst dll missed")
 

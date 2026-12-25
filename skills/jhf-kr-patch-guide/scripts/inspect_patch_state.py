@@ -1235,11 +1235,12 @@ def inspect_project(
     else:
         p2_missing.append(f"dev:{profile_md_rel}")
 
+    prof_engine = prof_obj.get("engine_class") if prof_res["valid"] else None
     oss_step = scan_summary["recommended_next_step"] in (
         "oss_first_unpack_known_engine",
         "oss_first_unpack_known_format_then_ghidra",
     )
-    need_oss_docs = (not scan_summary["present"]) or oss_step
+    need_oss_docs = (not scan_summary["present"]) or oss_step or prof_engine == "known_engine"
     if rel_exists_file(eff_artifact, matrix_rel):
         p2_present.append(f"artifact:{matrix_rel}")
     elif need_oss_docs:
@@ -1250,7 +1251,6 @@ def inspect_project(
     elif need_oss_docs:
         p2_missing.append(f"artifact:{research_rel}")
 
-    prof_engine = prof_obj.get("engine_class") if prof_res["valid"] else None
     rescan_resolved = (
         prof_res["valid"]
         and (
@@ -3830,6 +3830,60 @@ def run_self_tests() -> int:
         r36 = inspect_project(dev36, title, art36, game36)
         _check(r36["phase_states"][1]["status"] == "done", "case 36 static_first phase 2 done without matrix")
         _check(r36["phase_states"][1]["missing_artifacts"] == [], "case 36 no spurious missing OSS docs")
+
+        dev36b, art36b, game36b = base / "c36b_dev", base / "c36b_art", base / "c36b_game"
+        _seed_phase1(dev36b, art36b, game36b, title)
+        _seed_phase2(
+            dev36b,
+            art36b,
+            title,
+            {
+                "status": "success",
+                "errors": [],
+                "target": {"title": title},
+                "coverage": {"complete": True},
+                "engine_class": "known_engine",
+                "confidence": "confirmed",
+                "recommended_next_step": "oss_first_unpack_known_engine",
+            },
+            with_matrix=False,
+        )
+        _write_text(dev36b / f"tooling/notes/{title}_profile.md", "# profile\n")
+        r36b = inspect_project(dev36b, title, art36b, game36b)
+        _check(
+            f"artifact:reports/{title}_known_engine_tool_matrix.md" in r36b["phase_states"][1]["missing_artifacts"]
+            and f"artifact:reports/{title}_skill_tool_research.md" in r36b["phase_states"][1]["missing_artifacts"],
+            "case 36b known_engine scan requires OSS matrix and research",
+        )
+
+        dev36c, art36c, game36c = base / "c36c_dev", base / "c36c_art", base / "c36c_game"
+        _seed_phase1(dev36c, art36c, game36c, title)
+        _seed_phase2(
+            dev36c,
+            art36c,
+            title,
+            {
+                "status": "success",
+                "errors": [],
+                "target": {"title": title},
+                "coverage": {"complete": True},
+                "engine_class": "unknown",
+                "confidence": "weak_hypothesis",
+                "recommended_next_step": "narrow_rescan_once_then_static_first",
+            },
+            with_matrix=False,
+        )
+        _write_json(
+            dev36c / f"tooling/notes/{title}_profile.json",
+            {"title_id": title, "engine_class": "known_engine", "narrow_rescan_completed": True},
+        )
+        _write_text(dev36c / f"tooling/notes/{title}_profile.md", "# profile\n")
+        r36c = inspect_project(dev36c, title, art36c, game36c)
+        _check(
+            f"artifact:reports/{title}_known_engine_tool_matrix.md" in r36c["phase_states"][1]["missing_artifacts"]
+            and f"artifact:reports/{title}_skill_tool_research.md" in r36c["phase_states"][1]["missing_artifacts"],
+            "case 36c profile known_engine after rescan retains OSS missing artifacts",
+        )
 
     print("SELFTEST_OK")
     return 0

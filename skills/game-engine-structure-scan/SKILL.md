@@ -53,7 +53,7 @@ tooling/notes/<title>_profile.json
 
 ## 다음 분기 (스캐너 `recommended_next_step` 4갈래)
 
-- `oss_first_unpack_known_engine` (`engine_class == "known_engine"`): Skill 도구(`game-engine-deep-research`)로 1차 외부 OSS 언팩/추출 trial에 진입한다. 도구 설치와 실행 전 감사 및 명시 동의가 필요하며, 추가 웹 리서치는 네트워크 사전 동의를 받아야 한다.
+- `oss_first_unpack_known_engine` (완전 스캔, `engine_class == "known_engine"`): Skill 도구(`game-engine-deep-research`)로 1차 외부 OSS 언팩/추출 trial에 진입한다. 도구 설치와 실행 전 감사 및 명시 동의가 필요하며, 추가 웹 리서치는 네트워크 사전 동의를 받아야 한다.
 - `oss_first_unpack_known_format_then_ghidra` (커스텀 엔진이나 실행 가능한 `extract`, `repack`, `static_unpack_only` 역할의 `oss_unpack_candidates` 존재; `protector_signals` 제외): `game-engine-deep-research`로 해당 포맷 1차 OSS 해제 trial을 진행하고, 미해결 영역만 `ghidra_seed_hints` 기반 Ghidra 분석으로 인계한다.
 - `static_first_ghidra_abi` (`engine_class == "custom_engine"`, 실행 가능한 OSS 언팩 후보 없음): `ghidra_seed_hints`를 들고 `jhf-kr-patch-analyze`(`../jhf-kr-patch/references/ghidra-and-abi-analysis.md`) static-first 흐름으로 진행한다.
-- `narrow_rescan_once_then_static_first` (혼합 또는 증거 부족 `unknown`): 범위를 좁혀 read-only inventory를 1회 추가한다. 여전히 `unknown`이면 `ghidra_seed_hints` 기반 `jhf-kr-patch-analyze`(`../jhf-kr-patch/references/ghidra-and-abi-analysis.md`)나 사용자 판단으로 전환한다.
+- `narrow_rescan_once_then_static_first` (불완전·0건 스캔 최우선, 또는 혼합·증거 부족 `unknown`): 범위를 좁혀 read-only inventory를 1회 추가한다. 여전히 `unknown`이면 `ghidra_seed_hints` 기반 `jhf-kr-patch-analyze`(`../jhf-kr-patch/references/ghidra-and-abi-analysis.md`)나 사용자 판단으로 전환한다.
