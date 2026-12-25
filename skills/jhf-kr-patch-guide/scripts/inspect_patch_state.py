@@ -39,6 +39,8 @@ ALLOWED_DECISION_STATUS = {"confirmed", "revisit", "open", "pending", "supersede
 ALLOWED_HYPOTHESIS_STATUS = {"unverified", "confirmed", "revised", "refuted"}
 ALLOWED_ACTIVE_TRACKS = {"undecided", "analyze", "localize", "parallel", "converged"}
 ALLOWED_BUDGET_MODES = {"not_ready", "original_span_no_grow", "profile_verified_budget"}
+ALLOWED_PROMOTION_PLAN_STATUS = {"success", "prepared", "promoted"}
+PLACEHOLDER_EVIDENCE_TOKENS = {"none", "null", "n/a", "na", "tbd", "todo", "unknown", "pending", "-"}
 
 EXPECTED_REPORT_TYPES: dict[str, set[str]] = {
     "readiness": {"readiness_report", "readiness"},
@@ -559,18 +561,22 @@ def evaluate_result_report(
     elif advisory_warnings is not None:
         advisory_warnings.append(f"report_title_missing:{root_kind}:{rel_path}")
 
-    proofs = obj.get("proof_layers")
-    if isinstance(proofs, dict):
-        for layer_name in ("extraction", "build_apply", "package_release", "runtime_memory", "runtime_visible"):
-            if layer_name not in proofs:
-                continue
-            lval = proofs.get(layer_name)
-            if not isinstance(lval, str) or lval not in ALLOWED_PROOF_STATUS:
-                warnings.append(f"report_proof_invalid:{root_kind}:{rel_path}:{layer_name}")
-                needs_review = True
-            elif layer_name != "runtime_visible" and lval in ("failed", "blocked"):
-                warnings.append(f"report_proof_failed:{root_kind}:{rel_path}:{layer_name}")
-                needs_review = True
+    if "proof_layers" in obj:
+        proofs = obj.get("proof_layers")
+        if not isinstance(proofs, dict):
+            warnings.append(f"report_proof_invalid:{root_kind}:{rel_path}:proof_layers")
+            needs_review = True
+        else:
+            for layer_name in ("extraction", "build_apply", "package_release", "runtime_memory", "runtime_visible"):
+                if layer_name not in proofs:
+                    continue
+                lval = proofs.get(layer_name)
+                if not isinstance(lval, str) or lval not in ALLOWED_PROOF_STATUS:
+                    warnings.append(f"report_proof_invalid:{root_kind}:{rel_path}:{layer_name}")
+                    needs_review = True
+                elif layer_name != "runtime_visible" and lval in ("failed", "blocked"):
+                    warnings.append(f"report_proof_failed:{root_kind}:{rel_path}:{layer_name}")
+                    needs_review = True
 
     return {"exists": True, "valid": not needs_review, "needs_review": needs_review, "obj": obj}
 
@@ -598,28 +604,70 @@ def _report_proof_success(res: dict[str, Any], layer: str, expected_title: str) 
     return _report_proof_layer(res, layer) == "success"
 
 
-def _is_valid_runtime_budget_evidence(val: Any) -> bool:
-    """Accept only non-empty root-relative paths, structured evidence dicts, or non-empty lists thereof."""
+def _validate_budget_evidence_ref(
+    rk: str,
+    rp: str,
+    dev_root: Path,
+    artifact_root: Path,
+    game_root: Path | None,
+) -> bool:
+    """Validate a root_kind + POSIX rel_path budget evidence reference."""
+    if rk not in ALLOWED_ROOT_KINDS:
+        return False
+    rp_clean = rp.strip()
+    if not rp_clean or rp_clean.lower() in PLACEHOLDER_EVIDENCE_TOKENS or _is_placeholder(rp_clean):
+        return False
+    if "\\" in rp_clean or ":" in rp_clean or "\x00" in rp_clean:
+        return False
+    parts = rp_clean.split("/")
+    if any(
+        p in ("", ".", "..")
+        or not p.strip()
+        or p.strip().lower() in PLACEHOLDER_EVIDENCE_TOKENS
+        or _is_placeholder(p)
+        for p in parts
+    ):
+        return False
+    if rk == "dev":
+        return rel_exists_file(dev_root, rp_clean)
+    if rk == "artifact":
+        return rel_exists_file(artifact_root, rp_clean)
+    if rk == "game":
+        return game_root is not None and rel_exists_file(game_root, rp_clean)
+    return True
+
+
+def _is_valid_runtime_budget_evidence(
+    val: Any,
+    dev_root: Path,
+    artifact_root: Path,
+    game_root: Path | None,
+) -> bool:
+    """Accept only valid root-relative path strings, structured root_kind/rel_path dicts, or lists thereof."""
     if isinstance(val, str):
         s = val.strip()
         if not s or ":" not in s:
             return False
         prefix, rest = s.split(":", 1)
-        return prefix in ALLOWED_ROOT_KINDS and bool(rest.strip()) and " " not in rest.strip()
+        return _validate_budget_evidence_ref(prefix.strip(), rest, dev_root, artifact_root, game_root)
     if isinstance(val, dict):
         if not val:
             return False
-        rk = val.get("root_kind")
-        rp = val.get("rel_path")
-        if isinstance(rk, str) and rk in ALLOWED_ROOT_KINDS and isinstance(rp, str) and bool(rp.strip()):
-            return True
+        if "root_kind" in val:
+            rk = val.get("root_kind")
+            rp = val.get("rel_path")
+            if not isinstance(rk, str) or not isinstance(rp, str):
+                return False
+            return _validate_budget_evidence_ref(rk.strip(), rp, dev_root, artifact_root, game_root)
         for k in ("rel_path", "report", "path"):
             v = val.get(k)
-            if isinstance(v, str) and bool(v.strip()):
-                return True
+            if isinstance(v, str) and ":" in v:
+                prefix, rest = v.strip().split(":", 1)
+                if _validate_budget_evidence_ref(prefix.strip(), rest, dev_root, artifact_root, game_root):
+                    return True
         return False
     if isinstance(val, list):
-        return any(_is_valid_runtime_budget_evidence(item) for item in val)
+        return any(_is_valid_runtime_budget_evidence(item, dev_root, artifact_root, game_root) for item in val)
     return False
 
 
@@ -889,14 +937,20 @@ def parse_guide_state_md(
         if meta["status"] == "unverified" and meta["origin"] == "user" and meta["phase"] is not None:
             priority_user_hypotheses.append({"id": hid, "phase": meta["phase"]})
 
-    # Skip Phase 3 only when all present 3A/3B sub-rows are skipped.
+    # Skip Phase 3 with sub-rows only when both 3A and 3B are present and skipped (and any plain 3 row is skipped).
     requested_skipped_phases: list[int] = []
     for pnum in range(1, 9):
-        sub_statuses = [st for (pn, sub), st in phase_rows.items() if pn == pnum and sub != ""]
-        if sub_statuses:
-            if all(st == "skipped" for st in sub_statuses):
+        plain_status = phase_rows.get((pnum, ""))
+        sub_map = {sub: st for (pn, sub), st in phase_rows.items() if pn == pnum and sub != ""}
+        if sub_map:
+            if (
+                pnum == 3
+                and sub_map.get("a") == "skipped"
+                and sub_map.get("b") == "skipped"
+                and (plain_status is None or plain_status == "skipped")
+            ):
                 requested_skipped_phases.append(pnum)
-        elif phase_rows.get((pnum, "")) == "skipped":
+        elif plain_status == "skipped":
             requested_skipped_phases.append(pnum)
     return (
         recorded_decisions,
@@ -1137,7 +1191,7 @@ def inspect_project(
         scan_counts = scan_obj.get("counts")
         if isinstance(scan_counts, dict):
             fs_val = scan_counts.get("files_scanned")
-            if isinstance(fs_val, int) and not isinstance(fs_val, bool) and fs_val == 0 and (cov_is_true or safe_status == "success"):
+            if isinstance(fs_val, (int, float)) and not isinstance(fs_val, bool) and fs_val == 0 and (cov_is_true or safe_status == "success"):
                 warnings.append("scan_files_scanned_zero")
                 scan_incomplete = True
         if scan_incomplete and "incomplete_scan_report" not in warnings:
@@ -1180,7 +1234,7 @@ def inspect_project(
                         prof_res["needs_review"] = True
                         break
             if prof_res["valid"]:
-                prof_title_matches = (prof_obj.get("title_id") == title or prof_obj.get("title") == title)
+                prof_title_matches = prof_obj.get("title_id") == title
     if prof_res["valid"]:
         p2_present.append(f"dev:{profile_json_rel}")
     else:
@@ -1301,10 +1355,6 @@ def inspect_project(
             p3_notes.append("extraction_proof_pending")
     else:
         p3_status = "pending"
-
-    if static_extraction_ready and p3_status == "in_progress":
-        p3_notes.append("runtime_analysis_delegated_to_model_and_user")
-        p3_notes.append("early_canon_workbook_and_no_grow_translation_available")
 
     # Phase 4: Canon, workbook creation & CLI scaffold (Track B entry)
     p4_present: list[str] = []
@@ -1434,16 +1484,27 @@ def inspect_project(
                     if not isinstance(cand_obj.get("title_id"), str) or cand_obj.get("title_id") != title:
                         warnings.append(f"report_title_mismatch:artifact:{pp_rel}")
                         pp_bad = True
-                cand_status = cand_obj.get("status")
-                if isinstance(cand_status, str) and cand_status.lower() in (
-                    "failed",
-                    "blocked",
-                    "aborted",
-                    "error",
-                    "rejected",
+                cand_errors = cand_obj.get("errors")
+                if (isinstance(cand_errors, list) and len(cand_errors) > 0) or (
+                    cand_errors is not None and not isinstance(cand_errors, list)
                 ):
-                    warnings.append(f"report_not_success:artifact:{pp_rel}:{cand_status.lower()}")
+                    warnings.append(f"report_has_errors:artifact:{pp_rel}")
                     pp_bad = True
+                cand_status = cand_obj.get("status")
+                if cand_status is not None:
+                    if not isinstance(cand_status, str):
+                        warnings.append(f"report_not_success:artifact:{pp_rel}:invalid")
+                        pp_bad = True
+                    elif cand_status.lower() in (
+                        "failed",
+                        "blocked",
+                        "aborted",
+                        "error",
+                        "rejected",
+                        "rolled_back",
+                    ):
+                        warnings.append(f"report_not_success:artifact:{pp_rel}:{cand_status.lower()}")
+                        pp_bad = True
                 if not pp_bad:
                     pp_valid = True
                     p5_present.append(f"artifact:{pp_rel}")
@@ -1452,36 +1513,42 @@ def inspect_project(
         p5_missing.append("artifact:prepared-promotion-plan.json")
 
     pp_status = pp_obj.get("status").lower() if isinstance(pp_obj.get("status"), str) else None
-    pp_title_matches = (
-        (isinstance(pp_obj.get("target"), dict) and pp_obj["target"].get("title") == title)
-        or pp_obj.get("title_id") == title
+    pp_status_allowed = pp_status is None or pp_status in ALLOWED_PROMOTION_PLAN_STATUS
+    pp_title_matches = isinstance(pp_obj.get("target"), dict) and pp_obj["target"].get("title") == title
+    has_seal_evidence = any(
+        bool(pp_obj.get(k))
+        for k in ("entries", "files", "inputs", "outputs", "sha256", "plan_sha256")
     )
-    plan_valid = (
-        pp_valid
-        and not pp_bad
-        and pp_title_matches
-        and bool(
-            pp_obj.get("entries")
-            or pp_obj.get("files")
-            or pp_obj.get("inputs")
-            or pp_obj.get("outputs")
-            or pp_obj.get("sha256")
-            or pp_obj.get("plan_sha256")
-            or pp_obj.get("promoted") is True
-            or pp_status == "promoted"
-        )
-    )
+    plan_valid = pp_valid and not pp_bad and pp_title_matches and pp_status_allowed and has_seal_evidence
+
+    hr_present = "human_reviewed" in pp_obj
+    hr_raw = pp_obj.get("human_reviewed")
+    hr_valid = (not hr_present) or isinstance(hr_raw, bool)
+
+    pr_present = "promoted" in pp_obj
+    pr_raw = pp_obj.get("promoted")
+    pr_valid = (not pr_present) or isinstance(pr_raw, bool)
+
     pf_counts = pf_obj.get("counts") if isinstance(pf_obj.get("counts"), dict) else {}
+    has_reviewed_key = "reviewed" in pf_counts
     reviewed_count = pf_counts.get("reviewed")
-    has_reviewed_count = isinstance(reviewed_count, int) and not isinstance(reviewed_count, bool) and reviewed_count > 0
-    explicit_zero_reviewed = isinstance(reviewed_count, int) and not isinstance(reviewed_count, bool) and reviewed_count == 0
+    reviewed_is_int = isinstance(reviewed_count, int) and not isinstance(reviewed_count, bool)
+    reviewed_invalid = has_reviewed_key and (not reviewed_is_int or reviewed_count < 0)
+    has_reviewed_count = reviewed_is_int and reviewed_count > 0
+    explicit_zero_reviewed = reviewed_is_int and reviewed_count == 0
+
     human_review_verified = (
-        pp_obj.get("human_reviewed") is not False
+        hr_valid
+        and hr_raw is not False
+        and not reviewed_invalid
         and not explicit_zero_reviewed
-        and (pp_obj.get("human_reviewed") is True or has_reviewed_count)
+        and (hr_raw is True or has_reviewed_count)
     )
-    promotion_completed = pp_obj.get("promoted") is not False and (
-        pp_obj.get("promoted") is True or pp_status == "promoted"
+    promotion_completed = (
+        pr_valid
+        and pp_status_allowed
+        and pr_raw is not False
+        and (pr_raw is True or pp_status == "promoted")
     )
     promotion_verified = plan_valid and human_review_verified and promotion_completed
 
@@ -1724,6 +1791,22 @@ def inspect_project(
                 entry["notes"].append("marked skipped in guide_state")
                 applied_skipped_phases.append(pnum)
 
+    p5_prereq_skipped = (
+        phase_states[4]["status"] == "in_progress"
+        and promotion_verified
+        and has_workbooks
+        and pf_res["valid"]
+        and not missing_required_glyph
+        and not overlap
+        and not artifact_overlap
+        and not common_blocked
+        and (phase_states[0]["status"] == "skipped" or phase_states[3]["status"] == "skipped")
+        and phase_states[0]["status"] in ("done", "skipped")
+        and phase_states[3]["status"] in ("done", "skipped")
+    )
+    if p5_prereq_skipped and "prerequisite_phase_unproven" not in phase_states[4]["notes"]:
+        phase_states[4]["notes"].append("prerequisite_phase_unproven")
+
     # Surface unverified user hypotheses on their phase notes.
     for item in priority_user_hypotheses:
         phase_idx = item["phase"] - 1
@@ -1761,6 +1844,18 @@ def inspect_project(
 
     # Derive two-track state, global blocking, and budget mode strictly from verified evidence.
     is_globally_blocked = overlap or artifact_overlap or status != "success"
+    if is_globally_blocked:
+        for idx in (5, 6, 7):
+            if phase_states[idx]["status"] == "done":
+                phase_states[idx]["status"] = "in_progress"
+                if "global_blocker_active" not in phase_states[idx]["notes"]:
+                    phase_states[idx]["notes"].append("global_blocker_active")
+            elif idx == 7 and "package_release_verified_l4_pending" in phase_states[7]["notes"]:
+                phase_states[7]["notes"] = [
+                    n for n in phase_states[7]["notes"] if n != "package_release_verified_l4_pending"
+                ]
+                if "global_blocker_active" not in phase_states[7]["notes"]:
+                    phase_states[7]["notes"].append("global_blocker_active")
     localization_ready = static_extraction_ready or has_workbooks
     loc_track_blocked = (
         is_globally_blocked
@@ -1768,22 +1863,27 @@ def inspect_project(
         or phase_states[3]["status"] == "needs_review"
         or phase_states[4]["status"] == "needs_review"
     )
+    has_gs = "growth_supported" in prof_obj
+    has_bv = "budget_verified" in prof_obj
     gs_raw = prof_obj.get("growth_supported")
     bv_raw = prof_obj.get("budget_verified")
-    gs_valid = (gs_raw is None or isinstance(gs_raw, bool)) and gs_raw is not False
-    bv_valid = (bv_raw is None or isinstance(bv_raw, bool)) and bv_raw is not False
-    tt_ok = (
-        tt_res["valid"]
-        and _report_target_matches(tt_res, title)
-        and _report_proof_layer(tt_res, "runtime_memory") not in ("failed", "blocked", "uncertain")
+    gs_valid = (not has_gs) or (isinstance(gs_raw, bool) and gs_raw is not False)
+    bv_valid = (not has_bv) or (isinstance(bv_raw, bool) and bv_raw is not False)
+    tt_layer = _report_proof_layer(tt_res, "runtime_memory")
+    tt_blocks_budget = tt_res["exists"] and (
+        tt_res["needs_review"]
+        or not _report_target_matches(tt_res, title)
+        or tt_layer in ("failed", "blocked", "uncertain", "skipped")
     )
-    rbe_ok = _is_valid_runtime_budget_evidence(prof_obj.get("runtime_budget_evidence"))
+    tt_ok = tt_res["valid"] and _report_target_matches(tt_res, title) and not tt_blocks_budget
+    rbe_ok = _is_valid_runtime_budget_evidence(prof_obj.get("runtime_budget_evidence"), dev_root, eff_artifact, game_root)
     budget_verified_by_profile = (
         prof_res["valid"]
         and prof_title_matches
         and gs_valid
         and bv_valid
         and (gs_raw is True or bv_raw is True)
+        and not tt_blocks_budget
         and (tt_ok or rbe_ok)
     )
     if is_globally_blocked or loc_track_blocked or not localization_ready:
@@ -1794,6 +1894,15 @@ def inspect_project(
         translation_budget_mode = "original_span_no_grow"
 
     early_entry_allowed = localization_ready and not loc_track_blocked
+    if (
+        static_extraction_ready
+        and phase_states[2]["status"] == "in_progress"
+        and not is_globally_blocked
+        and not common_blocked
+    ):
+        phase_states[2]["notes"].append("runtime_analysis_delegated_to_model_and_user")
+        if early_entry_allowed:
+            phase_states[2]["notes"].append("early_canon_workbook_and_no_grow_translation_available")
     parallel_tracks = (
         ["phase_4_early_canon_workbook", "phase_5_parallel_translation_no_grow"]
         if (early_entry_allowed and phase_states[2]["status"] != "done")
@@ -1825,7 +1934,15 @@ def inspect_project(
     if next_gate_override is None:
         if recommended_phase in (4, 5) and not localization_ready:
             next_gate_override = "input_acquisition_required"
+        elif recommended_phase == 5 and p5_prereq_skipped:
+            next_gate_override = "scope_reassessment_required"
         elif recommended_phase >= 6 and not convergence_ready:
+            next_gate_override = "scope_reassessment_required"
+        elif recommended_phase == 7 and phase_states[5]["status"] != "done":
+            next_gate_override = "scope_reassessment_required"
+        elif recommended_phase == 8 and (
+            phase_states[5]["status"] != "done" or phase_states[6]["status"] != "done"
+        ):
             next_gate_override = "scope_reassessment_required"
 
     recommended_skill = PHASE_SKILLS[recommended_phase]
@@ -1976,7 +2093,7 @@ def inspect_project(
             "static_extraction_ready": static_extraction_ready,
             "runtime_analysis_delegated": (
                 static_extraction_ready
-                and phase_states[2]["status"] not in ("done", "needs_review")
+                and phase_states[2]["status"] not in ("done", "needs_review", "skipped")
                 and not is_globally_blocked
                 and not common_blocked
             ),
@@ -2342,7 +2459,7 @@ def run_self_tests() -> int:
         )
         _write_json(
             art7 / "prepared-promotion-plan.json",
-            {"target": {"title": title}, "human_reviewed": True, "promoted": True},
+            {"target": {"title": title}, "sha256": "a" * 64, "human_reviewed": True, "promoted": True},
         )
         _write_text(dev7 / "tooling/launchers/launcher.cs", "// stub\n")
         _write_json(
@@ -2860,7 +2977,7 @@ def run_self_tests() -> int:
         _check(r24a["tracks"]["convergence"]["ready"] is False, "case 24a convergence closed")
         _write_json(
             art24 / "prepared-promotion-plan.json",
-            {"target": {"title": title}, "human_reviewed": True, "promoted": True},
+            {"target": {"title": title}, "sha256": "a" * 64, "human_reviewed": True, "promoted": True},
         )
         nested_game24 = dev24 / "inner_game"
         nested_game24.mkdir()
@@ -3063,7 +3180,7 @@ def run_self_tests() -> int:
         )
         _write_json(
             art28 / "prepared-promotion-plan.json",
-            {"target": {"title": title}, "human_reviewed": True, "promoted": True},
+            {"target": {"title": title}, "sha256": "a" * 64, "human_reviewed": True, "promoted": True},
         )
         for bad_ext in ("pending", "uncertain", "banana"):
             cc_tmp = _ok_report(title, report_type="container_contract_report")
@@ -3155,7 +3272,7 @@ def run_self_tests() -> int:
         )
         _write_json(
             art30 / "prepared-promotion-plan.json",
-            {"target": {"title": title}, "human_reviewed": True, "promoted": True},
+            {"target": {"title": title}, "sha256": "a" * 64, "human_reviewed": True, "promoted": True},
         )
         _write_text(dev30 / "tooling/launchers/launcher.cs", "// ok\n")
         _write_json(
@@ -3306,6 +3423,389 @@ def run_self_tests() -> int:
             except GuideInspectionError as exc:
                 refused = exc.code == "ERR_GUIDE_OUT_REFUSE_OVERWRITE"
             _check(refused, f"case 32c refuse overwriting owner={bad_existing['target']['title']!r}")
+
+        # 33. Sealed plan_valid (no circular promoted shortcut), contradiction blocking, and non-dict proof_layers
+        dev33, art33, game33 = base / "c33_dev", base / "c33_art", base / "c33_game"
+        _seed_phase1(dev33, art33, game33, title)
+        _seed_phase2(
+            dev33,
+            art33,
+            title,
+            {
+                "status": "success",
+                "errors": [],
+                "target": {"title": title},
+                "coverage": {"complete": True},
+                "engine_class": "custom_engine",
+                "confidence": "confirmed",
+                "recommended_next_step": "static_first_ghidra_abi",
+            },
+        )
+        _seed_phase3(dev33, art33, title)
+        _seed_phase4(dev33, art33, title)
+        _write_json(
+            art33 / f"reports/{title}_preflight_report.json",
+            _ok_report(title, report_type="preflight_report", counts={"reviewed": 1}),
+        )
+        for label, bad_plan in (
+            ("no_seal", {"target": {"title": title}, "human_reviewed": True, "promoted": True}),
+            ("title_id_only", {"title_id": title, "sha256": "a" * 64, "human_reviewed": True, "promoted": True}),
+            (
+                "uncertain_status",
+                {"target": {"title": title}, "sha256": "a" * 64, "status": "uncertain", "human_reviewed": True, "promoted": True},
+            ),
+            (
+                "rolled_back_status",
+                {"target": {"title": title}, "sha256": "a" * 64, "status": "rolled_back", "human_reviewed": True, "promoted": True},
+            ),
+            (
+                "draft_status",
+                {"target": {"title": title}, "sha256": "a" * 64, "status": "draft", "human_reviewed": True, "promoted": True},
+            ),
+            (
+                "with_errors",
+                {"target": {"title": title}, "sha256": "a" * 64, "errors": ["err"], "human_reviewed": True, "promoted": True},
+            ),
+            (
+                "str_human_reviewed",
+                {"target": {"title": title}, "sha256": "a" * 64, "human_reviewed": "false", "promoted": True},
+            ),
+        ):
+            _write_json(art33 / "prepared-promotion-plan.json", bad_plan)
+            r33_bad = inspect_project(dev33, title, art33, game33)
+            _check(r33_bad["phase_states"][4]["status"] != "done", f"case 33 {label} blocks phase 5 done")
+            _check(r33_bad["tracks"]["convergence"]["ready"] is False, f"case 33 {label} blocks convergence")
+
+        _write_json(
+            art33 / f"reports/{title}_preflight_report.json",
+            _ok_report(title, report_type="preflight_report", counts={"reviewed": 0.0}),
+        )
+        _write_json(
+            art33 / "prepared-promotion-plan.json",
+            {"target": {"title": title}, "sha256": "a" * 64, "human_reviewed": True, "promoted": True},
+        )
+        r33_flt = inspect_project(dev33, title, art33, game33)
+        _check(r33_flt["phase_states"][4]["status"] != "done", "case 33 float reviewed=0.0 blocked")
+
+        _write_json(
+            art33 / f"reports/{title}_preflight_report.json",
+            _ok_report(title, report_type="preflight_report", counts={"reviewed": 1}),
+        )
+        _write_json(
+            art33 / "prepared-promotion-plan.json",
+            {"target": {"title": title}, "sha256": "a" * 64, "status": "prepared", "human_reviewed": True, "promoted": True},
+        )
+        r33_ok = inspect_project(dev33, title, art33, game33)
+        _check(r33_ok["phase_states"][4]["status"] == "done", "case 33 prepared+promoted+sha256 allowed")
+        _check(r33_ok["tracks"]["convergence"]["ready"] is True, "case 33 convergence ready")
+
+        for bad_proofs in ("failed", ["failed"]):
+            bad_cc = _ok_report(title, report_type="container_contract_report")
+            bad_cc["proof_layers"] = bad_proofs
+            _write_json(art33 / f"reports/{title}_container_contract_report.json", bad_cc)
+            r33_p = inspect_project(dev33, title, art33, game33)
+            _check(r33_p["status"] == "uncertain", f"case 33 non-dict proof_layers {bad_proofs!r} uncertain")
+            _check(r33_p["tracks"]["tech_track"]["static_extraction_ready"] is False, "case 33 blocks static ready")
+            _check(r33_p["tracks"]["localization_track"]["early_entry_allowed"] is False, "case 33 blocks early entry")
+            _check(r33_p["tracks"]["convergence"]["ready"] is False, "case 33 blocks convergence")
+        _write_json(
+            art33 / f"reports/{title}_container_contract_report.json",
+            _ok_report(title, "extraction", report_type="container_contract_report"),
+        )
+        bad_pf = _ok_report(title, report_type="preflight_report", counts={"reviewed": 1})
+        bad_pf["proof_layers"] = ["failed"]
+        _write_json(art33 / f"reports/{title}_preflight_report.json", bad_pf)
+        r33_pf = inspect_project(dev33, title, art33, game33)
+        _check(r33_pf["status"] == "uncertain", "case 33 non-dict preflight proof_layers uncertain")
+        _check(r33_pf["tracks"]["convergence"]["ready"] is False, "case 33 preflight blocks convergence")
+
+        # 34. Budget evidence strict validation, spaces in valid paths, and trace blocking
+        dev34, art34, game34 = base / "c34_dev", base / "c34_art", base / "c34_game"
+        _seed_phase1(dev34, art34, game34, title)
+        _seed_phase2(
+            dev34,
+            art34,
+            title,
+            {
+                "status": "success",
+                "errors": [],
+                "target": {"title": title},
+                "coverage": {"complete": True},
+                "engine_class": "custom_engine",
+                "confidence": "confirmed",
+                "recommended_next_step": "static_first_ghidra_abi",
+            },
+        )
+        _seed_phase3(dev34, art34, title)
+        _write_text(art34 / "reports/budget proof.json", "{}\n")
+        _write_json(
+            art34 / f"reports/{title}_text_output_trace_report.json",
+            _ok_report(title, report_type="text_output_trace_report"),
+        )
+        for label, bad_prof in (
+            ("title_only", {"title": title, "engine_class": "custom_engine", "growth_supported": True}),
+            ("title_id_null", {"title_id": None, "title": title, "engine_class": "custom_engine", "growth_supported": True}),
+            ("bv_null", {"title_id": title, "engine_class": "custom_engine", "growth_supported": True, "budget_verified": None}),
+        ):
+            _write_json(dev34 / f"tooling/notes/{title}_profile.json", bad_prof)
+            r34_p = inspect_project(dev34, title, art34, game34)
+            _check(r34_p["translation_budget_mode"] == "original_span_no_grow", f"case 34 {label} stays no-grow")
+
+        (art34 / f"reports/{title}_text_output_trace_report.json").unlink()
+        for label, bad_ev in (
+            ("dev_none", "dev:none"),
+            ("traversal", "artifact:../missing.json"),
+            ("dict_none", {"path": "none"}),
+            ("dict_bogus", {"root_kind": "bogus", "rel_path": "x"}),
+            ("missing_file", "artifact:reports/missing_proof.json"),
+        ):
+            _write_json(
+                dev34 / f"tooling/notes/{title}_profile.json",
+                {"title_id": title, "engine_class": "custom_engine", "growth_supported": True, "runtime_budget_evidence": bad_ev},
+            )
+            r34_e = inspect_project(dev34, title, art34, game34)
+            _check(r34_e["translation_budget_mode"] == "original_span_no_grow", f"case 34 {label} rejected")
+
+        for label, good_ev in (
+            ("str_space", "artifact:reports/budget proof.json"),
+            ("dict_space", {"root_kind": "artifact", "rel_path": "reports/budget proof.json"}),
+        ):
+            _write_json(
+                dev34 / f"tooling/notes/{title}_profile.json",
+                {"title_id": title, "engine_class": "custom_engine", "growth_supported": True, "runtime_budget_evidence": good_ev},
+            )
+            r34_g = inspect_project(dev34, title, art34, game34)
+            _check(r34_g["translation_budget_mode"] == "profile_verified_budget", f"case 34 {label} accepted")
+
+        for bad_rm in ("uncertain", "skipped"):
+            bad_tr = _ok_report(title, report_type="text_output_trace_report")
+            bad_tr["proof_layers"]["runtime_memory"] = bad_rm
+            _write_json(art34 / f"reports/{title}_text_output_trace_report.json", bad_tr)
+            _write_json(
+                dev34 / f"tooling/notes/{title}_profile.json",
+                {
+                    "title_id": title,
+                    "engine_class": "custom_engine",
+                    "growth_supported": True,
+                    "runtime_budget_evidence": "artifact:reports/budget proof.json",
+                },
+            )
+            r34_t = inspect_project(dev34, title, art34, game34)
+            _check(r34_t["translation_budget_mode"] == "original_span_no_grow", f"case 34 trace {bad_rm} blocks bypass")
+
+        # 35. 3A/3B strict skip, mid-project Phase 5 reassessment, global blocker notes/phase clamp, post-convergence skips
+        for label, rows, expect_skip in (
+            ("3B_only", ["| 3B | runtime | pre | skipped | | |"], False),
+            ("3A_only", ["| 3A | static | pre | skipped | | |"], False),
+            ("3_plus_3B", ["| 3 | all | pre | in_progress | | |", "| 3B | runtime | pre | skipped | | |"], False),
+            ("3A_and_3B", ["| 3A | static | pre | skipped | | |", "| 3B | runtime | pre | skipped | | |"], True),
+        ):
+            dev35s, art35s, game35s = base / f"c35s_{label}_dev", base / f"c35s_{label}_art", base / f"c35s_{label}_game"
+            _seed_phase1(dev35s, art35s, game35s, title)
+            _write_json(
+                art35s / f"reports/{title}_container_contract_report.json",
+                _ok_report(title, report_type="container_contract_report"),
+            )
+            _write_text(
+                dev35s / f"tooling/notes/{title}_guide_state.md",
+                "\n".join(
+                    [
+                        "## Phase Progress (1~8)",
+                        "| Phase | Name | Stage | Status | Evidence | Exit Gate |",
+                        "| --- | --- | --- | --- | --- | --- |",
+                        *rows,
+                    ]
+                )
+                + "\n",
+            )
+            r35s = inspect_project(dev35s, title, art35s, game35s)
+            _check((3 in r35s["skipped_phases"]) is expect_skip, f"case 35 {label} skip={expect_skip}")
+            if expect_skip:
+                _check(r35s["tracks"]["tech_track"]["runtime_analysis_delegated"] is False, "case 35 skipped p3 no delegation")
+
+        dev35m, art35m = base / "c35m_dev", base / "c35m_art"
+        dev35m.mkdir()
+        art35m.mkdir()
+        _write_text(
+            dev35m / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "## Phase Progress (1~8)",
+                    "| Phase | Name | Stage | Status | Evidence | Exit Gate |",
+                    "| --- | --- | --- | --- | --- | --- |",
+                    "| 1 | ws | pre | skipped | | |",
+                ]
+            )
+            + "\n",
+        )
+        _seed_phase2(
+            dev35m,
+            art35m,
+            title,
+            {
+                "status": "success",
+                "errors": [],
+                "target": {"title": title},
+                "coverage": {"complete": True},
+                "engine_class": "custom_engine",
+                "confidence": "confirmed",
+                "recommended_next_step": "static_first_ghidra_abi",
+            },
+        )
+        _seed_phase3(dev35m, art35m, title)
+        _seed_phase4(dev35m, art35m, title)
+        _write_json(
+            art35m / f"reports/{title}_preflight_report.json",
+            _ok_report(title, report_type="preflight_report", counts={"reviewed": 1}),
+        )
+        _write_json(
+            art35m / "prepared-promotion-plan.json",
+            {"target": {"title": title}, "sha256": "a" * 64, "human_reviewed": True, "promoted": True},
+        )
+        r35m = inspect_project(dev35m, title, art35m, None)
+        _check(r35m["phase_states"][4]["status"] == "in_progress", "case 35m phase 5 stays in_progress")
+        _check("prerequisite_phase_unproven" in r35m["phase_states"][4]["notes"], "case 35m prereq note")
+        _check(r35m["next_gate"] == "scope_reassessment_required", "case 35m reassesses scope")
+        _check(r35m["recommended_skill"] == "jhf-kr-patch-guide", "case 35m routes to guide")
+
+        dev35g, art35g, game35g = base / "c35g_dev", base / "c35g_art", base / "c35g_game"
+        _seed_phase1(dev35g, art35g, game35g, title)
+        _seed_phase2(
+            dev35g,
+            art35g,
+            title,
+            {
+                "status": "success",
+                "errors": [],
+                "target": {"title": title},
+                "coverage": {"complete": True},
+                "counts": {"files_scanned": 0.0},
+                "engine_class": "custom_engine",
+                "confidence": "confirmed",
+                "recommended_next_step": "static_first_ghidra_abi",
+            },
+        )
+        _seed_phase3(dev35g, art35g, title)
+        _seed_phase4(dev35g, art35g, title)
+        _write_json(
+            art35g / f"reports/{title}_preflight_report.json",
+            _ok_report(title, report_type="preflight_report", counts={"reviewed": 1}),
+        )
+        _write_json(
+            art35g / "prepared-promotion-plan.json",
+            {"target": {"title": title}, "sha256": "a" * 64, "human_reviewed": True, "promoted": True},
+        )
+        _write_text(dev35g / "tooling/launchers/launcher.cs", "// ok\n")
+        _write_json(
+            art35g / f"reports/{title}_font_coverage_report.json",
+            _ok_report(title, report_type="font_coverage_report"),
+        )
+        _write_json(art35g / "patch_build/build_plan.json", {"inputs": []})
+        _write_json(art35g / "patch_build/source_provenance.json", {"head": "ok"})
+        _write_json(
+            art35g / f"reports/{title}_deployment_verification_report.json",
+            _ok_report(title, "build_apply", report_type="deployment_verification_report"),
+        )
+        _write_json(
+            art35g / f"reports/{title}_regression_matrix.json",
+            _ok_report(title, "build_apply", report_type="regression_matrix_report"),
+        )
+        _write_text(art35g / "release_plans/0.1.0/plan.md", "# plan\n")
+        _write_json(art35g / "release_candidates/0.1.0/manifest.json", _ok_report(title))
+        _write_json(
+            art35g / f"reports/{title}_release_package_report.json",
+            _ok_report(title, "package_release", report_type="release_package_report"),
+        )
+        r35g = inspect_project(dev35g, title, art35g, game35g)
+        _check(r35g["status"] == "uncertain", "case 35g float files_scanned=0.0 uncertain")
+        _check(r35g["phase_states"][5]["status"] != "done", "case 35g phase 6 clamped")
+        _check(r35g["phase_states"][6]["status"] != "done", "case 35g phase 7 clamped")
+        _check("package_release_verified_l4_pending" not in r35g["phase_states"][7]["notes"], "case 35g phase 8 l4 note cleared")
+
+        dev35n, art35n, game35n = base / "c35n_dev", base / "c35n_art", base / "c35n_game"
+        _seed_phase1(dev35n, art35n, game35n, title)
+        _write_json(
+            art35n / f"reports/{title}_container_contract_report.json",
+            _ok_report(title, report_type="container_contract_report"),
+        )
+        _write_json(
+            art35n / f"reports/{title}_readiness_report.json",
+            {"report_type": "readiness_report", "status": "failed", "errors": ["x"], "target": {"title": title}},
+        )
+        r35n = inspect_project(dev35n, title, art35n, game35n)
+        _check("early_canon_workbook_and_no_grow_translation_available" not in r35n["phase_states"][2]["notes"], "case 35n no positive p3 note when blocked")
+        _check("runtime_analysis_delegated_to_model_and_user" not in r35n["phase_states"][2]["notes"], "case 35n no delegation p3 note when blocked")
+
+        dev35c, art35c, game35c = base / "c35c_dev", base / "c35c_art", base / "c35c_game"
+        _seed_phase1(dev35c, art35c, game35c, title)
+        _seed_phase2(
+            dev35c,
+            art35c,
+            title,
+            {
+                "status": "success",
+                "errors": [],
+                "target": {"title": title},
+                "coverage": {"complete": True},
+                "engine_class": "custom_engine",
+                "confidence": "confirmed",
+                "recommended_next_step": "static_first_ghidra_abi",
+            },
+        )
+        _seed_phase3(dev35c, art35c, title)
+        _seed_phase4(dev35c, art35c, title)
+        _write_json(
+            art35c / f"reports/{title}_preflight_report.json",
+            _ok_report(title, report_type="preflight_report", counts={"reviewed": 1}),
+        )
+        _write_json(
+            art35c / "prepared-promotion-plan.json",
+            {"target": {"title": title}, "sha256": "a" * 64, "human_reviewed": True, "promoted": True},
+        )
+        _write_text(
+            dev35c / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "## Phase Progress (1~8)",
+                    "| Phase | Name | Stage | Status | Evidence | Exit Gate |",
+                    "| --- | --- | --- | --- | --- | --- |",
+                    "| 6 | build | s2 | skipped | | |",
+                ]
+            )
+            + "\n",
+        )
+        r35c1 = inspect_project(dev35c, title, art35c, game35c)
+        _check(r35c1["recommended_phase"] == 7, "case 35c1 phase 6 skipped recommends 7")
+        _check(r35c1["next_gate"] == "scope_reassessment_required", "case 35c1 reassesses scope")
+        _check(r35c1["recommended_skill"] == "jhf-kr-patch-guide", "case 35c1 routes to guide")
+
+        _write_text(dev35c / "tooling/launchers/launcher.cs", "// ok\n")
+        _write_json(
+            art35c / f"reports/{title}_font_coverage_report.json",
+            _ok_report(title, report_type="font_coverage_report"),
+        )
+        _write_json(art35c / "patch_build/build_plan.json", {"inputs": []})
+        _write_json(art35c / "patch_build/source_provenance.json", {"head": "ok"})
+        _write_json(
+            art35c / f"reports/{title}_deployment_verification_report.json",
+            _ok_report(title, "build_apply", report_type="deployment_verification_report"),
+        )
+        _write_text(
+            dev35c / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "## Phase Progress (1~8)",
+                    "| Phase | Name | Stage | Status | Evidence | Exit Gate |",
+                    "| --- | --- | --- | --- | --- | --- |",
+                    "| 7 | qa | s3 | skipped | | |",
+                ]
+            )
+            + "\n",
+        )
+        r35c2 = inspect_project(dev35c, title, art35c, game35c)
+        _check(r35c2["recommended_phase"] == 8, "case 35c2 phase 7 skipped recommends 8")
+        _check(r35c2["next_gate"] == "scope_reassessment_required", "case 35c2 reassesses scope")
+        _check(r35c2["recommended_skill"] == "jhf-kr-patch-guide", "case 35c2 routes to guide")
 
     print("SELFTEST_OK")
     return 0
