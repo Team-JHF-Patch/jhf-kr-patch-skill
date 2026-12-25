@@ -5,6 +5,14 @@
 - 버전 표기와 플러그인 매니페스트·Git 태그는 모두 SemVer 3자리(`<major>.<minor>.<patch>`, 예: `0.3.0`)로 통일합니다.
 - 호환 변경·문서/정책 보강은 `<patch>`, 기능/구조 개편은 `<minor>`, 장기 안정화 승격은 `1.0.0`을 올립니다.
 
+## 0.4.2 - 2026-12-26
+
+상태 점검기의 수동 기성 엔진 확정 분기, GFM 마크다운 검증기 경계 조건, 스키마·리서치 계약 문서를 정합화했습니다.
+
+- `skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py`: 재스캔 후 프로필에서 `engine_class="known_engine"`으로 확정한 경우 Phase 2 완료 판정·`recommended_skill`·`recommended_action`도 OSS 매트릭스 존재 여부를 일관되게 요구하도록 `requires_oss_matrix`를 통일하고 `Case 36c` 회귀 단언을 보강했습니다.
+- `scripts/validate_skill_repo.py`: `EXPECTED_VERSION="0.4.2"`로 갱신하고, GFM 검증기의 밑줄(`_`) 구두점 판정, 짝수 백슬래시 뒤 인라인 코드 마스킹, 링크 URL·오토링크·HTML 주석·4칸 들여쓰기 코드블록 예외, 표 구분행 기반 `is_table_row` 판정 및 self-test를 보강했습니다.
+- `skills/jhf-kr-patch/references/report-contracts.md`, `skills/game-engine-deep-research/SKILL.md`: 휴리스틱 예외 발동 시 `no_pe_packing_signal_detected` 억제 조건과 `known_engine` 심층 리서치 발동 시 완전 스캔(`status == "success"`) 전제를 동기화했습니다.
+
 ## 0.4.1 - 2026-12-25
 
 멀티-엔진 실전 읽기 전용 검증에서 확인된 스캐너·상태 점검기 마찰점을 해소하고, GFM 마크다운 렌더링 자동 검사를 검증기에 추가했습니다.

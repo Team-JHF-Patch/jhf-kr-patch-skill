@@ -19,7 +19,7 @@ SKILLS_DIR = ROOT / "skills"
 MAIN_SKILL = SKILLS_DIR / "jhf-kr-patch"
 REFS_DIR = MAIN_SKILL / "references"
 TEMPLATES_DIR = MAIN_SKILL / "templates"
-EXPECTED_VERSION = "0.4.1"
+EXPECTED_VERSION = "0.4.2"
 EXPECTED_PLUGIN_NAME = "jhf-kr-patch"
 EXPECTED_SKILLS = (
     "game-engine-deep-research",
@@ -878,6 +878,8 @@ def run_self_tests(errors: list[str]) -> bool:
         ("single-tilde-pair", "Phase 2~3B, Phase 4~5", "ERR_MD_GFM_TILDE"),
         ("multiline-tilde-pair", "Phase 2~3B,\nPhase 4~5", "ERR_MD_GFM_TILDE"),
         ("table-escaped-pipe-tilde", "| A | B |\n| --- | --- |\n| 1~2 \\| 3~4 | ok |", "ERR_MD_GFM_TILDE"),
+        ("orphan-pipe-tilde", "| Phase 2~3B | Phase 4~5 |", "ERR_MD_GFM_TILDE"),
+        ("odd-backslash-not-code", "\\`2~3, 4~5`", "ERR_MD_GFM_TILDE"),
         ("punct-broken-bold", "**모드(`a`)**와", "ERR_MD_BROKEN_BOLD"),
         ("code-end-broken-bold", "**`mode`**와", "ERR_MD_BROKEN_BOLD"),
         ("unicode-punct-broken-bold", "**100%**는", "ERR_MD_BROKEN_BOLD"),
@@ -898,9 +900,16 @@ def run_self_tests(errors: list[str]) -> bool:
         ("escaped-tilde", "2\\~3, 4\\~5"),
         ("spaced-tilde", "6.5 ~ 7.2, 7.2 ~ 8"),
         ("double-backtick-code", "``2~3, 4~5``"),
+        ("even-backslash-code", "\\\\`2~3, 4~5`"),
+        ("links-with-tilde", "[a](https://example.com/~u1) [b](https://example.com/~u2)"),
+        ("autolinks-with-tilde", "<https://example.com/~u1> and <https://example.com/~u2>"),
+        ("html-comment-tilde", "<!-- Phase 2~3B, Phase 4~5 -->"),
+        ("indented-code-tilde", "    Phase 2~3B, Phase 4~5"),
         ("nested-fence-4-ticks", "````md\n```\n2~3, 4~5\n```\n````"),
         ("clean-bold-outside-parens", "**모드**(`a`)와"),
         ("clean-bold-before-code", "**모드!**`a`"),
+        ("clean-bold-underscore-after", "**(주의)**_텍스트"),
+        ("clean-bold-underscore-before", "텍스트_**(주의)**"),
         ("clean-triple-emphasis", "***강조***와"),
     ]
     for name, sample in gfm_negative:
@@ -982,9 +991,17 @@ def _mask_inline_code(line: str) -> str:
     i = 0
     n = len(line)
     while i < n:
-        if line[i] == "\\" and i + 1 < n and line[i + 1] == "`":
-            out.append(line[i:i + 2])
-            i += 2
+        if line[i] == "\\":
+            j = i
+            while j < n and line[j] == "\\":
+                j += 1
+            bs_len = j - i
+            if bs_len % 2 == 1 and j < n and line[j] == "`":
+                out.append(line[i:j + 1])
+                i = j + 1
+            else:
+                out.append(line[i:j])
+                i = j
             continue
         if line[i] != "`":
             out.append(line[i])
@@ -1023,7 +1040,47 @@ def _is_punct_or_symbol(ch: str) -> bool:
 
 
 def _is_word_char(ch: str) -> bool:
-    return ch.isalnum() or ch == "_"
+    return ch.isalnum()
+
+
+def _mask_link_destinations(cleaned: str) -> str:
+    """Mask URL payloads inside autolinks and inline link/image destinations for tilde checks."""
+    masked = re.sub(
+        r"<[A-Za-z][A-Za-z0-9+.-]*:[^\s<>]+>",
+        lambda m: "<" + ("U" * (len(m.group(0)) - 2)) + ">",
+        cleaned,
+    )
+    return re.sub(
+        r"\]\((<[^>\n]+>|(?:\([^()\n]*\)|[^()\s])+)([ \t]+\"[^\"\n]*\")?\)",
+        lambda m: "](" + ("U" * len(m.group(1))) + (m.group(2) or "") + ")",
+        masked,
+    )
+
+
+def _strip_html_comments(cleaned: str, in_comment: bool) -> tuple[str, bool]:
+    """Replace HTML comment spans with spaces while tracking multi-line state."""
+    out: list[str] = []
+    i = 0
+    n = len(cleaned)
+    while i < n:
+        if in_comment:
+            end = cleaned.find("-->", i)
+            if end == -1:
+                out.append(" " * (n - i))
+                return "".join(out), True
+            out.append(" " * (end + 3 - i))
+            i = end + 3
+            in_comment = False
+        else:
+            start = cleaned.find("<!--", i)
+            if start == -1:
+                out.append(cleaned[i:])
+                return "".join(out), False
+            out.append(cleaned[i:start])
+            out.append("    ")
+            i = start + 4
+            in_comment = True
+    return "".join(out), in_comment
 
 
 def _count_active_single_tildes(seg: str) -> int:
@@ -1045,7 +1102,9 @@ def scan_markdown_gfm_issues(text: str) -> list[str]:
     issues: list[str] = []
     fence_open_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
     fence_close_re = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})[ \t]*$")
-    table_sep_re = re.compile(r"^[ ]{0,3}\|?[ \t]*:?-{3,}:?[ \t]*(\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*$")
+    table_sep_re = re.compile(
+        r"^[ ]{0,3}(?:\|[ \t]*:?-{3,}:?[ \t]*\|[ \t]*|\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*)$"
+    )
     hr_re = re.compile(r"^[ ]{0,3}([-*_])(?:\s*\1){2,}\s*$")
     heading_re = re.compile(r"^[ ]{0,3}#{1,6}(?:\s|$)")
     list_item_re = re.compile(r"^[ ]{0,3}(?:[-*+]|\d+[.)])\s+")
@@ -1078,6 +1137,7 @@ def scan_markdown_gfm_issues(text: str) -> list[str]:
 
     para_buf: list[tuple[int, str]] = []
     prev_was_table = False
+    in_html_comment = False
 
     def flush_para() -> None:
         if not para_buf:
@@ -1098,23 +1158,33 @@ def scan_markdown_gfm_issues(text: str) -> list[str]:
             flush_para()
             prev_was_table = False
             continue
+        if (
+            not para_buf
+            and not prev_was_table
+            and not in_html_comment
+            and (line.startswith("    ") or line.startswith("\t"))
+        ):
+            continue
 
         cleaned = _mask_inline_code(line)
-        has_unescaped_pipe = bool(re.search(r"(?<!\\)\|", cleaned))
+        visible_line, in_html_comment = _strip_html_comments(cleaned, in_html_comment)
+        if not visible_line.strip():
+            flush_para()
+            prev_was_table = False
+            continue
+        tilde_line = _mask_link_destinations(visible_line)
+        has_unescaped_pipe = bool(re.search(r"(?<!\\)\|", visible_line))
         next_is_sep = (
             idx + 1 < total
             and not lines_meta[idx + 1][2]
             and bool(table_sep_re.match(lines_meta[idx + 1][1]))
         )
-        is_table_row = (
-            stripped.startswith("|")
-            or (has_unescaped_pipe and (prev_was_table or next_is_sep))
-        )
+        is_table_row = has_unescaped_pipe and (next_is_sep or prev_was_table)
 
         if is_table_row:
             flush_para()
             prev_was_table = True
-            for cell in re.split(r"(?<!\\)\|", cleaned):
+            for cell in re.split(r"(?<!\\)\|", tilde_line):
                 if _count_active_single_tildes(cell) >= 2:
                     issues.append(f"ERR_MD_GFM_TILDE: line {lineno}")
                     break
@@ -1124,29 +1194,29 @@ def scan_markdown_gfm_issues(text: str) -> list[str]:
                 flush_para()
             elif heading_re.match(line):
                 flush_para()
-                if _count_active_single_tildes(cleaned) >= 2:
+                if _count_active_single_tildes(tilde_line) >= 2:
                     issues.append(f"ERR_MD_GFM_TILDE: line {lineno}")
             elif list_item_re.match(line) or blockquote_re.match(line):
                 flush_para()
-                para_buf.append((lineno, cleaned))
+                para_buf.append((lineno, tilde_line))
             else:
-                para_buf.append((lineno, cleaned))
+                para_buf.append((lineno, tilde_line))
 
-        for m in bold_span_re.finditer(cleaned):
+        for m in bold_span_re.finditer(visible_line):
             inner = m.group(1)
             start_pos = m.start()
             end_pos = m.end()
             closing_broken = (
                 inner
                 and _is_punct_or_symbol(inner[-1])
-                and end_pos < len(cleaned)
-                and _is_word_char(cleaned[end_pos])
+                and end_pos < len(visible_line)
+                and _is_word_char(visible_line[end_pos])
             )
             opening_broken = (
                 inner
                 and _is_punct_or_symbol(inner[0])
                 and start_pos > 0
-                and _is_word_char(cleaned[start_pos - 1])
+                and _is_word_char(visible_line[start_pos - 1])
             )
             if closing_broken or opening_broken:
                 issues.append(f"ERR_MD_BROKEN_BOLD: line {lineno}")

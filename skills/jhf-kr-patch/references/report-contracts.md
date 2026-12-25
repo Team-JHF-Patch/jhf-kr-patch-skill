@@ -84,7 +84,7 @@
 - `scan_root`: `{"root_kind": "game", "scope": "root"}`. 루트 자체를 `.` 경로로 적지 않으므로 `inputs`는 `[]`다.
 - `coverage`: `complete`, `truncated_by_max_files`, `read_errors`, `dir_errors`, `pe_skipped_by_limit`, `managed_dlls_skipped_by_limit`, `legacy_skipped_by_limit`, `small_unknown_peek_skipped`, `malformed_pe_count`, `containers_total`, `containers_truncated`, `probed_containers`.
   - `managed_dlls_skipped_by_limit`는 `.exe`, 네이티브 DLL, `Assembly-CSharp` 우선 파싱 후 상한에 밀린 Unity Mono `Managed/` 프레임워크 DLL 수다. 이 값 단독으로는 `complete`를 깨지 않는다.
-  - 단, `managed_dlls_skipped_by_limit > 0`이거나 `malformed_pe_count > 0`이면 `no_pe_packing_signal_detected`를 억제한다.
+  - 단, `managed_dlls_skipped_by_limit > 0`, `malformed_pe_count > 0`, 또는 `PE32+` 예외 테이블(`.pdata`/`.xpdata`)·Unity 플러그인 경로(`_data/plugins/`) `lib_burst_generated.dll` 휴리스틱 예외가 1건 이상 적용된 경우에는 `no_pe_packing_signal_detected`를 억제한다.
   - `small_unknown_peek_skipped`는 소형 미지 확장자 헤더 상한으로 건너뛴 개수를 투명하게 기록한다.
   - 그 외 불완전(`complete == false`)이거나 `files_scanned == 0`이면 `status = "uncertain"`, `proof_layers.extraction = "uncertain"`, `stop_line = "extraction_pending"`, `negative_evidence = []`로 전환한다.
 - 핵심 분류 및 자산 필드: `engine_class`, `confidence`, `engine_candidates`, `middleware_signals`, `pe_binaries`, `legacy_executables`, `packing_signals`, `container_candidates`, `unknown_extension_groups`, `font_candidates`, `script_candidates`, `extension_summary`, `negative_evidence`.

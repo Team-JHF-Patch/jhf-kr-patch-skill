@@ -1240,7 +1240,8 @@ def inspect_project(
         "oss_first_unpack_known_engine",
         "oss_first_unpack_known_format_then_ghidra",
     )
-    need_oss_docs = (not scan_summary["present"]) or oss_step or prof_engine == "known_engine"
+    requires_oss_matrix = oss_step or prof_engine == "known_engine"
+    need_oss_docs = (not scan_summary["present"]) or requires_oss_matrix
     if rel_exists_file(eff_artifact, matrix_rel):
         p2_present.append(f"artifact:{matrix_rel}")
     elif need_oss_docs:
@@ -1277,7 +1278,7 @@ def inspect_project(
         and scan_summary["coverage_complete"] is True
         and prof_res["valid"]
         and not needs_narrow_rescan
-        and (not oss_step or f"artifact:{matrix_rel}" in p2_present)
+        and (not requires_oss_matrix or f"artifact:{matrix_rel}" in p2_present)
     ):
         p2_status = "done"
     elif p2_present or needs_narrow_rescan:
@@ -1952,7 +1953,7 @@ def inspect_project(
     elif recommended_phase == 2:
         if not scan_summary["present"] or scan_incomplete or needs_narrow_rescan:
             recommended_skill = "game-engine-structure-scan"
-        elif oss_step and f"artifact:{matrix_rel}" not in p2_present:
+        elif requires_oss_matrix and f"artifact:{matrix_rel}" not in p2_present:
             recommended_skill = "game-engine-deep-research"
         else:
             recommended_skill = "jhf-kr-patch-guide"
@@ -2003,7 +2004,7 @@ def inspect_project(
         ana_skill = (
             "game-engine-structure-scan"
             if (ana_phase == 2 and (not scan_summary["present"] or scan_incomplete or needs_narrow_rescan))
-            else ("game-engine-deep-research" if (ana_phase == 2 and oss_step and f"artifact:{matrix_rel}" not in p2_present) else "jhf-kr-patch-analyze")
+            else ("game-engine-deep-research" if (ana_phase == 2 and requires_oss_matrix and f"artifact:{matrix_rel}" not in p2_present) else "jhf-kr-patch-analyze")
         )
         recommended_action = {
             "track": "analyze",
@@ -3883,6 +3884,30 @@ def run_self_tests() -> int:
             f"artifact:reports/{title}_known_engine_tool_matrix.md" in r36c["phase_states"][1]["missing_artifacts"]
             and f"artifact:reports/{title}_skill_tool_research.md" in r36c["phase_states"][1]["missing_artifacts"],
             "case 36c profile known_engine after rescan retains OSS missing artifacts",
+        )
+        _check(r36c["phase_states"][1]["status"] == "in_progress", "case 36c phase 2 remains in_progress without matrix")
+        _check(r36c["recommended_phase"] == 2, "case 36c recommends phase 2 without matrix")
+        _check(
+            r36c["recommended_skill"] == "game-engine-deep-research",
+            "case 36c routes to game-engine-deep-research without matrix",
+        )
+        _write_text(
+            dev36c / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "## Current Position",
+                    "- `current_phase`: `2`",
+                    "- `active_track`: `analyze`",
+                    "- `translation_budget_mode`: `not_ready`",
+                ]
+            )
+            + "\n",
+        )
+        r36c2 = inspect_project(dev36c, title, art36c, game36c)
+        _check(r36c2["recommended_action"]["phase"] == 2, "case 36c2 analyze track stays on phase 2")
+        _check(
+            r36c2["recommended_action"]["skill"] == "game-engine-deep-research",
+            "case 36c2 analyze track routes to game-engine-deep-research",
         )
 
     print("SELFTEST_OK")

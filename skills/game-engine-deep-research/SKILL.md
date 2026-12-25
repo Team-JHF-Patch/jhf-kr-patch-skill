@@ -16,7 +16,7 @@ description: >-
 
 아래 신호 조건 중 1개 이상을 만족할 때 발동한다.
 
-- `game-engine-structure-scan` 결과가 `known_engine`이다.
+- `game-engine-structure-scan` 결과가 완전 스캔(`status == "success"`) 기준 `known_engine`이다(불완전·0건 스캔은 `narrow_rescan_once_then_static_first` 재스캔이 우선한다).
 - 파일 magic, import, string, config 등 독립 detection evidence 2건 이상의 `strong_hypothesis`다.
 - 커스텀 엔진이라도 스캐너 `oss_unpack_candidates`에 실행 가능 역할(`extract`, `repack`, `static_unpack_only`)의 후보가 1건 이상 있다. 단, `protector_signals` 단독 감지는 발동 대상에서 제외한다.
   - 대상 예시: 알려진 압축(`SZDD`, `KWAJ`, `LHA`, `CAB`, `ISc(`, 임베디드 `zlib` 등), 정적 분석용 패커(`UPX`, `LZEXE`), 미들웨어 아카이브(`CRIWARE` `.cpk`, `.acb`, `.awb`).
