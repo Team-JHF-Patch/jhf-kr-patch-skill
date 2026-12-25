@@ -67,6 +67,15 @@ PE_MACHINES = {
 }
 
 VIRTUAL_ONLY_BENIGN_SECTIONS = {"", ".bss", ".tbss", "bss", ".tls", "tls"}
+HIGH_ENTROPY_METADATA_SECTIONS = {".pdata", ".xpdata"}
+KNOWN_BENIGN_COMPILED_DLL_NAMES = {"lib_burst_generated.dll"}
+UNITY_MONO_OSS_TOOLS: tuple[tuple[str, str, str], ...] = (
+    ("AssetRipper", "AssetRipper/AssetRipper", "extract"),
+    ("UABEA", "nesrak1/UABEA", "repack"),
+    ("BepInEx", "BepInEx/BepInEx", "runtime_hook"),
+    ("ILSpy", "icsharpcode/ILSpy", "analyze"),
+    ("dnSpyEx", "dnSpyEx/dnSpy", "analyze"),
+)
 HEURISTIC_PACKER_HINTS = {
     "packed_or_encrypted_suspect",
     "unpack_stub_suspect",
@@ -659,6 +668,7 @@ def parse_pe_file(path: Path, rel_path: str, hash_max_bytes: int) -> tuple[dict[
                 })
 
                 name_lower = name.lower()
+                is_benign_compiled = rel_path.rsplit("/", 1)[-1].lower() in KNOWN_BENIGN_COMPILED_DLL_NAMES
                 for marker, packer_name in PACKER_SECTION_SIGNATURES:
                     if name_lower == marker:
                         packing_hits.append({
@@ -675,14 +685,14 @@ def parse_pe_file(path: Path, rel_path: str, hash_max_bytes: int) -> tuple[dict[
                             "packer_hint": "compressed_resource_section",
                             "detail": f"{name}:{sample_ent}",
                         })
-                    else:
+                    elif name_lower not in HIGH_ENTROPY_METADATA_SECTIONS and not is_benign_compiled:
                         packing_hits.append({
                             "rel_path": rel_path,
                             "signal": "high_entropy",
                             "packer_hint": "packed_or_encrypted_suspect",
                             "detail": f"{name}:{sample_ent}",
                         })
-                if rsize == 0 and vsize > 0 and name_lower not in VIRTUAL_ONLY_BENIGN_SECTIONS:
+                if rsize == 0 and vsize > 0 and name_lower not in VIRTUAL_ONLY_BENIGN_SECTIONS and not is_benign_compiled:
                     packing_hits.append({
                         "rel_path": rel_path,
                         "signal": "virtual_only_section",
@@ -1810,11 +1820,18 @@ def build_oss_unpack_candidates(
         if eng["strong_magic_count"] >= 1 or eng["unique_file_count"] >= 2:
             eng_name = eng["engine"]
             if eng_name in ENGINE_OSS_MAP:
+                tools = ENGINE_OSS_MAP[eng_name]
+                if eng_name == "unity":
+                    ev_kinds = set(eng.get("evidence_kinds", []))
+                    is_il2cpp = bool(ev_kinds & {"il2cpp_runtime", "il2cpp_metadata"})
+                    is_mono = bool(ev_kinds & {"mono_runtime", "managed_assembly"})
+                    if is_mono and not is_il2cpp:
+                        tools = UNITY_MONO_OSS_TOOLS
                 add_candidate(
                     "known_engine",
                     eng_name,
                     eng.get("sample_paths", []),
-                    ENGINE_OSS_MAP[eng_name],
+                    tools,
                 )
 
     for mw_name, ev_map in sorted(mw_ev.items()):
@@ -2471,20 +2488,6 @@ def scan_game_root(
         unknown_extension_groups=unknown_extension_groups,
     )
 
-    has_actionable_oss = any(
-        tool.get("role") in ACTIONABLE_OSS_ROLES
-        for cand in oss_unpack_candidates
-        for tool in cand.get("candidate_tools", [])
-    )
-    if engine_class == "known_engine":
-        recommended_next = "oss_first_unpack_known_engine"
-    elif engine_class == "unknown":
-        recommended_next = "narrow_rescan_once_then_static_first"
-    elif engine_class == "custom_engine" and has_actionable_oss:
-        recommended_next = "oss_first_unpack_known_format_then_ghidra"
-    else:
-        recommended_next = "static_first_ghidra_abi"
-
     containers_truncated = max(0, len(raw_containers) - len(container_candidates))
     coverage = {
         "complete": (
@@ -2507,6 +2510,22 @@ def scan_game_root(
         "probed_containers": probed_count,
     }
     scan_complete = coverage["complete"] and file_count > 0
+
+    has_actionable_oss = any(
+        tool.get("role") in ACTIONABLE_OSS_ROLES
+        for cand in oss_unpack_candidates
+        for tool in cand.get("candidate_tools", [])
+    )
+    if not scan_complete:
+        recommended_next = "narrow_rescan_once_then_static_first"
+    elif engine_class == "known_engine":
+        recommended_next = "oss_first_unpack_known_engine"
+    elif engine_class == "unknown":
+        recommended_next = "narrow_rescan_once_then_static_first"
+    elif engine_class == "custom_engine" and has_actionable_oss:
+        recommended_next = "oss_first_unpack_known_format_then_ghidra"
+    else:
+        recommended_next = "static_first_ghidra_abi"
 
     negative_evidence: list[str] = []
     if scan_complete:
@@ -3139,6 +3158,53 @@ def run_self_test() -> int:
         mn_rep = scan_game_root(mn_dir, "mn_test", 1000, 8)
         check(mn_rep["coverage"]["managed_dlls_skipped_by_limit"] > 0, "framework managed skip missing")
         check("no_pe_packing_signal_detected" not in mn_rep["negative_evidence"], "false no-packing claim with skipped managed DLLs")
+
+        # 25. Incomplete truncated scan always recommends narrow_rescan_once_then_static_first.
+        tr_dir = base / "truncated_next"
+        tr_dir.mkdir(parents=True)
+        for i in range(10):
+            (tr_dir / f"blob{i}.dat").write_bytes(b"X" * 32)
+        tr_rep = scan_game_root(tr_dir, "tr_test", 5, 8)
+        check(tr_rep["status"] == "uncertain", f"truncated status wrong: {tr_rep['status']}")
+        check(
+            tr_rep["recommended_next_step"] == "narrow_rescan_once_then_static_first",
+            f"truncated next step wrong: {tr_rep['recommended_next_step']}",
+        )
+
+        # 26. Unity Mono recommends ILSpy/dnSpyEx without Il2CppDumper/Cpp2IL; IL2CPP keeps Il2Cpp tools.
+        um_dir = base / "unity_mono"
+        (um_dir / "A_Data" / "Managed").mkdir(parents=True)
+        (um_dir / "UnityPlayer.dll").write_bytes(pe_stub)
+        (um_dir / "mono-2.0-bdwgc.dll").write_bytes(pe_stub)
+        (um_dir / "A_Data" / "Managed" / "Assembly-CSharp.dll").write_bytes(pe_stub)
+        um_rep = scan_game_root(um_dir, "um_test", 1000, 8)
+        um_tools = [t["name"] for c in um_rep["oss_unpack_candidates"] if c["detected_key"] == "unity" for t in c["candidate_tools"]]
+        check("ILSpy" in um_tools and "dnSpyEx" in um_tools, f"unity mono tools missing: {um_tools}")
+        check("Il2CppDumper" not in um_tools and "Cpp2IL" not in um_tools, f"unity mono leaked il2cpp tools: {um_tools}")
+
+        ui_dir = base / "unity_il2cpp"
+        (ui_dir / "A_Data" / "il2cpp_data" / "Metadata").mkdir(parents=True)
+        (ui_dir / "UnityPlayer.dll").write_bytes(pe_stub)
+        (ui_dir / "GameAssembly.dll").write_bytes(pe_stub)
+        (ui_dir / "A_Data" / "il2cpp_data" / "Metadata" / "global-metadata.dat").write_bytes(b"\xaf\x1b\xb1\xfa" + b"\x00" * 32)
+        ui_rep = scan_game_root(ui_dir, "ui_test", 1000, 8)
+        ui_tools = [t["name"] for c in ui_rep["oss_unpack_candidates"] if c["detected_key"] == "unity" for t in c["candidate_tools"]]
+        check("Il2CppDumper" in ui_tools and "Cpp2IL" in ui_tools, f"unity il2cpp tools missing: {ui_tools}")
+
+        # 27. .pdata high-entropy and benign lib_burst_generated.dll skip heuristic noise, but keep real protector detection.
+        bn_dir = base / "benign_heur"
+        bn_dir.mkdir(parents=True)
+        rand_sec = rng.randbytes(4096)
+        (bn_dir / "Shipping.exe").write_bytes(build_synthetic_pe(b".pdata", rand_sec, pe32_plus=True))
+        (bn_dir / "lib_burst_generated.dll").write_bytes(build_synthetic_pe(b".data", b""))
+        bn_rep = scan_game_root(bn_dir, "bn_test", 1000, 8)
+        check(bn_rep["packing_signals"] == [], f"unexpected heuristic noise: {bn_rep['packing_signals']}")
+
+        bp_dir = base / "burst_protected"
+        bp_dir.mkdir(parents=True)
+        (bp_dir / "lib_burst_generated.dll").write_bytes(build_synthetic_pe(b".vmp0", b"V" * 64))
+        bp_rep = scan_game_root(bp_dir, "bp_test", 1000, 8)
+        check(any(ps["protector"] == "VMProtect" for ps in bp_rep["protector_signals"]), "protector on burst dll missed")
 
     print("SELFTEST_OK")
     return 0

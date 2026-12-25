@@ -18,7 +18,7 @@ SKILLS_DIR = ROOT / "skills"
 MAIN_SKILL = SKILLS_DIR / "jhf-kr-patch"
 REFS_DIR = MAIN_SKILL / "references"
 TEMPLATES_DIR = MAIN_SKILL / "templates"
-EXPECTED_VERSION = "0.4.0"
+EXPECTED_VERSION = "0.4.1"
 EXPECTED_PLUGIN_NAME = "jhf-kr-patch"
 EXPECTED_SKILLS = (
     "game-engine-deep-research",
@@ -873,6 +873,25 @@ def run_self_tests(errors: list[str]) -> bool:
         errors.append("ERR_SELFTEST_MISS: optional local pattern was not applied")
         ok = False
 
+    gfm_positive = [
+        ("single-tilde-pair", "Phase 2~3B, Phase 4~5"),
+        ("punct-broken-bold", "**모드(`a`)**와"),
+    ]
+    for name, sample in gfm_positive:
+        if not scan_markdown_gfm_issues(sample):
+            errors.append(f"ERR_SELFTEST_GFM_MISS: positive sample {name!r} was not detected")
+            ok = False
+
+    gfm_negative = [
+        ("table-separate-cells", "| 4 (0~1) | Stage 0~7P |"),
+        ("clean-bold-outside-parens", "**모드**(`a`)와"),
+    ]
+    for name, sample in gfm_negative:
+        found_gfm = scan_markdown_gfm_issues(sample)
+        if found_gfm:
+            errors.append(f"ERR_SELFTEST_GFM_FP: negative sample {name!r} triggered {found_gfm}")
+            ok = False
+
     negative_samples = [
         ("logical-root", "<dev_root>/tooling/notes"),
         ("placeholder-home", "<root>/home/x"),
@@ -938,6 +957,60 @@ def is_git_toplevel() -> bool:
         return Path(top_proc.stdout.decode("utf-8").strip()).resolve() == ROOT_RESOLVED
     except (OSError, subprocess.CalledProcessError, UnicodeDecodeError):
         return False
+
+
+def scan_markdown_gfm_issues(text: str) -> list[str]:
+    """Detect GFM single-tilde strikethrough pairs and CommonMark punctuation-broken bold."""
+    issues: list[str] = []
+    in_fence = False
+    fence_char = ""
+    single_tilde_re = re.compile(r"(?<!~)~(?!~)")
+    bold_span_re = re.compile(r"\*\*(?!\s)(.+?)(?<!\s)\*\*")
+    punct_chars = set(")]}.,:;!?\"'\u201d\u2019")
+    word_char_re = re.compile(r"[가-힣A-Za-z0-9]")
+
+    for lineno, line in enumerate(text.splitlines(), start=1):
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            ch = stripped[0]
+            if not in_fence:
+                in_fence = True
+                fence_char = ch
+            elif ch == fence_char:
+                in_fence = False
+                fence_char = ""
+            continue
+        if in_fence:
+            continue
+
+        cleaned = re.sub(r"`[^`]*`", lambda m: "C" * len(m.group(0)), line)
+        segments = cleaned.split("|") if stripped.startswith("|") else [cleaned]
+        for seg in segments:
+            if len(single_tilde_re.findall(seg)) >= 2:
+                issues.append(f"ERR_MD_GFM_TILDE: line {lineno}")
+                break
+        for m in bold_span_re.finditer(cleaned):
+            inner = m.group(1)
+            end_pos = m.end()
+            if inner and inner[-1] in punct_chars and end_pos < len(cleaned) and word_char_re.match(cleaned[end_pos]):
+                issues.append(f"ERR_MD_BROKEN_BOLD: line {lineno}")
+                break
+    return issues
+
+
+def check_markdown_gfm_safety(
+    repo_files: list[Path],
+    errors: list[str],
+    cache: dict[Path, str | None],
+) -> None:
+    for path in repo_files:
+        if path.suffix.lower() != ".md":
+            continue
+        text = read_text_once(path, cache, errors, "ERR_MD_READ")
+        if text is None:
+            continue
+        for issue in scan_markdown_gfm_issues(text):
+            errors.append(f"{issue}: {rel_display(path)}")
 
 
 def check_bundled_scanners(errors: list[str], strict_tracked: bool = False) -> bool:
@@ -1024,6 +1097,7 @@ def main() -> int:
     manifest_count = check_manifests(errors, cache)
     extra_patterns = load_optional_local_patterns(errors)
     repo_files = collect_repo_files(errors)
+    check_markdown_gfm_safety(repo_files, errors, cache)
     scanned_count, skipped_binary = check_hardcoded_paths_and_eof(
         repo_files, errors, cache, extra_patterns
     )

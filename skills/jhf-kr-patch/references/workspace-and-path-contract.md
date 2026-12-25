@@ -87,6 +87,7 @@
   3. 과거 패치 잔여 파일이 발견되면 덮어쓰거나 삭제하지 않는다. `evidence-and-safety-gates.md` 명시 동의 후 `<backup_root>/<title>/`로 무손실 격리하고 `MANIFEST.json`을 남긴다.
   4. 순정 판정이 끝난 뒤에만 `<game_root>/_originals/manifest.json`과 게임 폴더 통째 삭제에 대비한 외부 `<backup_root>/<title>/originals/`에 봉인 백업을 저장한다.
 - **`source_lock` 최소 계약**: `tooling/config/<title>_source_lock.json`에 승인된 빌드 입력 원본별 `(root_kind, rel_path, sha256, size, baseline)`을 고정한다. 과거 팬 패치나 legacy 오버레이 스테이징 파일이 빌드 입력으로 섞이는 것을 막으며, 게임 공식 업데이트나 순정 재검증 시에만 갱신한다.
+- **초기 read-only 탐색 예외**: `<game_root>` 쓰기 동의 없이 구조 스캔과 분석부터 시작할 때는 `tooling/config/<title>_source_lock.json`에 read-only SHA-256만 먼저 고정하고, `<title>_guide_state.md`에서 Phase 1을 합의된 `skipped`로 둔 뒤 Phase 6 적용 전에 순정 봉인을 마친다.
 
 ## 하네스 컨텍스트 예산 및 스킬 배치
 

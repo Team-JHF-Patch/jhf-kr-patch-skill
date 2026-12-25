@@ -1202,16 +1202,6 @@ def inspect_project(
     else:
         p2_missing.append(f"artifact:{scan_rel}")
 
-    if rel_exists_file(eff_artifact, matrix_rel):
-        p2_present.append(f"artifact:{matrix_rel}")
-    else:
-        p2_missing.append(f"artifact:{matrix_rel}")
-
-    if rel_exists_file(eff_artifact, research_rel):
-        p2_present.append(f"artifact:{research_rel}")
-    else:
-        p2_missing.append(f"artifact:{research_rel}")
-
     prof_res = evaluate_struct_json(dev_root, "dev", profile_json_rel, warnings)
     prof_obj: dict[str, Any] = prof_res["obj"] if isinstance(prof_res["obj"], dict) else {}
     prof_title_matches = False
@@ -1249,6 +1239,17 @@ def inspect_project(
         "oss_first_unpack_known_engine",
         "oss_first_unpack_known_format_then_ghidra",
     )
+    need_oss_docs = (not scan_summary["present"]) or oss_step
+    if rel_exists_file(eff_artifact, matrix_rel):
+        p2_present.append(f"artifact:{matrix_rel}")
+    elif need_oss_docs:
+        p2_missing.append(f"artifact:{matrix_rel}")
+
+    if rel_exists_file(eff_artifact, research_rel):
+        p2_present.append(f"artifact:{research_rel}")
+    elif need_oss_docs:
+        p2_missing.append(f"artifact:{research_rel}")
+
     prof_engine = prof_obj.get("engine_class") if prof_res["valid"] else None
     rescan_resolved = (
         prof_res["valid"]
@@ -3806,6 +3807,29 @@ def run_self_tests() -> int:
         _check(r35c2["recommended_phase"] == 8, "case 35c2 phase 7 skipped recommends 8")
         _check(r35c2["next_gate"] == "scope_reassessment_required", "case 35c2 reassesses scope")
         _check(r35c2["recommended_skill"] == "jhf-kr-patch-guide", "case 35c2 routes to guide")
+
+        # 36. static_first Phase 2 done without OSS matrix/research leaves missing_artifacts empty
+        dev36, art36, game36 = base / "c36_dev", base / "c36_art", base / "c36_game"
+        _seed_phase1(dev36, art36, game36, title)
+        _seed_phase2(
+            dev36,
+            art36,
+            title,
+            {
+                "status": "success",
+                "errors": [],
+                "target": {"title": title},
+                "coverage": {"complete": True},
+                "engine_class": "custom_engine",
+                "confidence": "weak_hypothesis",
+                "recommended_next_step": "static_first_ghidra_abi",
+            },
+            with_matrix=False,
+        )
+        _write_text(dev36 / f"tooling/notes/{title}_profile.md", "# profile\n")
+        r36 = inspect_project(dev36, title, art36, game36)
+        _check(r36["phase_states"][1]["status"] == "done", "case 36 static_first phase 2 done without matrix")
+        _check(r36["phase_states"][1]["missing_artifacts"] == [], "case 36 no spurious missing OSS docs")
 
     print("SELFTEST_OK")
     return 0
