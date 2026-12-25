@@ -25,7 +25,7 @@ PC 및 레거시 게임 한국어 패치의 8단계(`Phase 1~8`, `Stage 0~7P`)�
 
 1. **디스크 선판독**: 첫 질문 전 `<skill_dir>/scripts/inspect_patch_state.py`를 read-only로 실행하고 확인된 파일, 스캔, 경고는 다시 묻지 않는다.
 2. **프런티어 라운드**: 선행 결정이 끝난 독립 질문만 라운드당 2~4개 번호로 묻고 종속 질문은 다음 라운드로 미룬다. 질문마다 추천안 1개와 짧은 근거를 붙인다(선택형 도구가 있으면 활용, 없으면 번호 텍스트).
-3. **결정 즉시 기록**: 합의 내용은 매 라운드 `<title>_guide_state.md`의 `Decision Log`와 `Open Frontier`에 바로 반영한다(읽기 전용 모드면 반영 예정 블록 제시).
+3. **결정 즉시 기록 및 가설 격리**: 합의 내용은 `Decision Log`(`D-xxx`)와 `Open Frontier`에 바로 반영한다(읽기 전용 세션이면 반영 예정 블록 제시). 초기 프롬프트의 운용 사실(루트, 목표, 제약)은 요약 확인만 하고 다시 묻지 않되, 엔진/포맷/압축/인코딩/패킹/전작 유사성 같은 구조 추측은 `User Claims & Hypotheses`(`H-001`...)에 `unverified`(`weak_hypothesis`/`strong_hypothesis`)로 격리한다. 실측과 충돌하면 보드 상단에 보고하고 `revised`/`refuted`로 갱신한 뒤 프런티어를 재계산한다.
 4. **가역성 및 동의 분리**: `two-way` 문서/스캐폴딩과 `one-way` 고위험 작업을 구분하고, 고위험 작업은 `../jhf-kr-patch/references/evidence-and-safety-gates.md` 동의 게이트를 별도로 통과한다.
 
 ## 체크포인트 상태 보드
@@ -35,15 +35,17 @@ PC 및 레거시 게임 한국어 패치의 8단계(`Phase 1~8`, `Stage 0~7P`)�
 ```text
 [JHF KR Patch Guide] <title>
 현재 단계: Phase N/8 (<단계명> | <Stage>)
-진행 상태: 완료 [..] / 진행 [..] / 다음 [..]
+진행 상태: 완료 [..] / 진행 [..] / 건너뜀 [..] / 다음 [..]
 최근 결정: D-001 <요약> (없으면 none)
+미검증 가설: H-001 <요약> (없으면 none)
 Exit Gate: <통과 조건>
 대기 게이트/질문: <none 또는 항목>
 상태 문서: dev:tooling/notes/<title>_guide_state.md
 ```
 
-## 동작 파이프라인 (6단계)
+## 동작 파이프라인 (0~6단계)
 
+0. **0라운드 부트스트랩**: `<dev_root>`나 `<title>`이 아직 없으면 스크립트 실행 전에 `<dev_root>`, `<title>`, 선택 `<game_root>`/`<artifact_dir>`만 1회 묻는다. 이미 주어졌으면 바로 1단계로 간다.
 1. **상태 점검**: `<skill_dir>`(이 `SKILL.md` 위치)의 스크립트를 실행한다(`--game-root`, `--artifact-dir`은 주입 시에만 전달).
    ```text
    python -X utf8 <skill_dir>/scripts/inspect_patch_state.py --dev-root <dev_root> --title <title> --out <artifact_dir>/reports/<title>_guide_inspection.json
@@ -52,7 +54,7 @@ Exit Gate: <통과 조건>
 3. **필수 문서 열람**: `recommended_references`와 아래 표의 `../jhf-kr-patch/references/*.md`를 직접 열어 읽는다.
 4. **인터뷰**: 열린 독립 질문 2~4개를 묻고, 모호하거나 `one-way` 경계면 되묻는다.
 5. **스캐폴딩·위임**: `<dev_root>` 내부 문서를 생성/갱신한다(`<title>_guide_state.md` 부재 시 `../jhf-kr-patch/templates/guide-state.md` 복사). 실행이 필요하면 동반 스킬을 호출하거나 안내한다.
-6. **Exit Gate·동기화**: 실측 산출물로만 `done`을 기록하며 디스크 파일만으로 `runtime_visible` 완료를 주장하지 않는다. `session_boot.md`와 `<title>_master_status.md`를 갱신하고 다음 Phase 진입 여부를 묻는다(자동 진입 금지).
+6. **Exit Gate·동기화**: 실측 산출물로만 `done`을 기록하며 디스크 파일만으로 `runtime_visible` 완료를 주장하지 않는다. 비표준 구조로 앞 단계를 마친 기존 프로젝트는 사용자 합의 시 해당 행을 `skipped`로 기록해 다음 Phase로 넘길 수 있으나, 하드 경고는 우회하지 못하며 `skipped`는 proof 완료로 간주하지 않는다. `session_boot.md`와 `<title>_master_status.md`를 갱신하고 다음 Phase 진입 여부를 묻는다(자동 진입 금지).
 
 ## 8단계 가이드 매트릭스
 

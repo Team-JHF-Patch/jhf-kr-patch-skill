@@ -106,9 +106,9 @@
 
 - `inspection_roots`: `dev`, `artifact`, `game`의 주입 여부(`provided` | `default_dev_analysis_out` | `not_provided`). 루트 자체는 `inputs: []`로 둔다.
 - `recommended_phase`, `recommended_stage_band`, `recommended_skill`, `recommended_references`: 가장 이른 미완료 Phase 기준 권장 다음 행동.
-- `phase_states`: Phase 1~8별 `status`(`pending` | `in_progress` | `needs_review` | `done`), `present_artifacts`, `missing_artifacts`, `notes`.
-- `recorded_decision_ids`, `open_decision_ids`, `missing_scaffolds`, `scan_summary`: `<title>_guide_state.md`의 `D-xxx` 결정과 스캔 요약.
-- 보수적 판정 불변식: `game_root` 중첩 시 `status="blocked"`(`failure_type="path_mismatch"`), 깨진 JSON 또는 불완전 스캔 시 `status="uncertain"`, 디스크 파일만으로 `proof_layers.runtime_visible`을 `"success"`로 승격하지 않고 `"pending"`으로 유지한다.
+- `phase_states`: Phase 1~8별 `status`(`pending` | `in_progress` | `needs_review` | `done` | `skipped`), `present_artifacts`, `missing_artifacts`, `notes`.
+- `skipped_phases`, `recorded_decision_ids`, `open_decision_ids`, `unverified_hypothesis_ids`, `missing_scaffolds`, `scan_summary`: `<title>_guide_state.md`의 합의된 건너뜀, `D-xxx` 결정, `H-xxx` 미검증 가설과 스캔 요약.
+- 보수적 판정 불변식: `game_root` 중첩 시 `status="blocked"`(`failure_type="path_mismatch"`), 깨진 JSON 또는 불완전 스캔 시 `status="uncertain"`, `skipped`는 하드 경고(`needs_review`)를 우회하거나 `proof_layers`를 `"success"`로 승격하지 못한다. 디스크 파일만으로 `proof_layers.runtime_visible`을 `"success"`로 승격하지 않고 `"pending"`으로 유지한다.
 
 ## 금지
 

@@ -34,7 +34,7 @@ updated: YYYY-MM-DD
 | 7 | 봉인 빌드·격리 배포·안정화 | Stage 2~4 | pending | | `build_plan.json`, `source_provenance.json`, 회귀 매트릭스, 격리 배포 검증 |
 | 8 | 릴리즈·L4 proof·핸드오프 | Stage 5T~7P | pending | | Gate 1/2 승인, 패키지 검증, `A1~E5` audit, same-run L4 기록 |
 
-허용 상태: `pending` | `in_progress` | `needs_review` | `done` | `skipped`.
+허용 상태: `pending` | `in_progress` | `needs_review` | `done` | `skipped` (`skipped`는 중도 도입 등 합의된 건너뜀이며 proof 완료로 간주하지 않는다).
 
 ## Decision Log
 
@@ -43,6 +43,14 @@ updated: YYYY-MM-DD
 | D-001 | 1 | `<쟁점 요약>` | `<결정 내용>` | `<근거 / 기각 대안>` | `two-way` | `confirmed` |
 
 허용 가역성: `two-way` | `one-way`. 허용 상태: `confirmed` | `revisit` | `superseded`.
+
+## User Claims & Hypotheses
+
+| ID | Phase | 사용자 제공 가설 | 초기 신뢰도 | 검증 방법 / 대상 | 상태 |
+| --- | --- | --- | --- | --- | --- |
+| H-001 | 2 | `<예상 엔진·포맷·인코딩·패킹 추측>` | `weak_hypothesis` | `game-engine-structure-scan` 실측 | `unverified` |
+
+허용 신뢰도: `weak_hypothesis` | `strong_hypothesis`. 허용 상태: `unverified` | `confirmed` | `revised` | `refuted`.
 
 ## Open Frontier
 

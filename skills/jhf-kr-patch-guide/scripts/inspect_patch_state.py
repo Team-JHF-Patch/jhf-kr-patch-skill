@@ -17,6 +17,7 @@ REPORT_TYPE = "guide_state_inspection"
 SCHEMA_VERSION = "0.2"
 TITLE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 DECISION_ID_RE = re.compile(r"\b(D-\d{3,})\b")
+HYPOTHESIS_ID_RE = re.compile(r"\b(H-\d{3,})\b")
 
 FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
 IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
@@ -299,29 +300,46 @@ def read_json_safe(
     return True, obj, False
 
 
-def parse_guide_state_decisions(dev_root: Path, rel_path: str) -> tuple[list[str], list[str]]:
-    """Extract confirmed and open decision IDs from guide_state markdown tables."""
+def parse_guide_state_md(dev_root: Path, rel_path: str) -> tuple[list[str], list[str], list[int], list[str]]:
+    """Extract decisions, open items, skipped phases, and unverified hypotheses from guide_state markdown."""
     resolved = safe_resolve_child(dev_root, rel_path)
     if resolved is None or not resolved.is_file():
-        return [], []
+        return [], [], [], []
     try:
         text = resolved.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
-        return [], []
+        return [], [], [], []
 
     recorded: list[str] = []
     open_ids: list[str] = []
-    in_decision_log = False
-    in_open_frontier = False
+    skipped_phases: list[int] = []
+    unverified_hypotheses: list[str] = []
+    section = ""
 
     for raw_line in text.splitlines():
         line = raw_line.strip()
         if line.startswith("## "):
             header = line[3:].strip().lower()
-            in_decision_log = header.startswith("decision log")
-            in_open_frontier = header.startswith("open frontier")
+            if header.startswith("phase progress"):
+                section = "phase_progress"
+            elif header.startswith("decision log"):
+                section = "decision_log"
+            elif header.startswith("user claims"):
+                section = "user_claims"
+            elif header.startswith("open frontier"):
+                section = "open_frontier"
+            else:
+                section = ""
             continue
-        if in_decision_log and line.startswith("|"):
+        if section == "phase_progress" and line.startswith("|"):
+            cells = [c.strip().strip("`") for c in line.strip("|").split("|")]
+            if len(cells) < 4 or set(cells[0]) <= {"-"}:
+                continue
+            if cells[0].isdigit():
+                pnum = int(cells[0])
+                if 1 <= pnum <= 8 and cells[3].lower() == "skipped" and pnum not in skipped_phases:
+                    skipped_phases.append(pnum)
+        elif section == "decision_log" and line.startswith("|"):
             cells = [c.strip().strip("`") for c in line.strip("|").split("|")]
             if not cells or cells[0] in ("ID", "---") or set(cells[0]) <= {"-"}:
                 continue
@@ -334,14 +352,28 @@ def parse_guide_state_decisions(dev_root: Path, rel_path: str) -> tuple[list[str
                 recorded.append(did)
             elif row_status in ("revisit", "open", "pending") and did not in open_ids:
                 open_ids.append(did)
-        elif in_open_frontier and (line.startswith("- ") or line.startswith("* ")):
+        elif section == "user_claims" and line.startswith("|"):
+            cells = [c.strip().strip("`") for c in line.strip("|").split("|")]
+            if len(cells) < 6 or cells[0] in ("ID", "---") or set(cells[0]) <= {"-"}:
+                continue
+            hmatch = HYPOTHESIS_ID_RE.search(cells[0])
+            if not hmatch:
+                continue
+            # Ignore untouched template placeholder rows whose hypothesis cell still contains angle brackets.
+            if "<" in cells[2]:
+                continue
+            hid = hmatch.group(1)
+            if cells[-1].lower() == "unverified" and hid not in unverified_hypotheses:
+                unverified_hypotheses.append(hid)
+        elif section == "open_frontier" and (line.startswith("- ") or line.startswith("* ")):
             item = line[2:].strip()
             if not item or "<" in item:
                 continue
             qmatch = re.match(r"^((?:Q|D-)\d+)\s*:", item)
             if qmatch and qmatch.group(1) not in open_ids:
                 open_ids.append(qmatch.group(1))
-    return recorded, open_ids
+    skipped_phases.sort()
+    return recorded, open_ids, skipped_phases, unverified_hypotheses
 
 
 def build_phase_entry(
@@ -441,7 +473,12 @@ def inspect_project(
         else:
             p1_missing.append("game:_originals/manifest.json")
 
-    recorded_decision_ids, open_decision_ids = parse_guide_state_decisions(dev_root, guide_state_rel)
+    (
+        recorded_decision_ids,
+        open_decision_ids,
+        skipped_phases,
+        unverified_hypothesis_ids,
+    ) = parse_guide_state_md(dev_root, guide_state_rel)
 
     p1_has_malformed = sl_bad or rd_bad or orig_bad
     if overlap:
@@ -805,15 +842,19 @@ def inspect_project(
         build_phase_entry(8, p8_status, p8_present, p8_missing),
     ]
 
+    # Apply agreed skips only when a phase is neither done nor blocked by hard review warnings.
+    for entry in phase_states:
+        if entry["phase"] in skipped_phases and entry["status"] not in ("done", "needs_review"):
+            entry["status"] = "skipped"
+            entry["notes"].append("marked skipped in guide_state")
+
     # Choose the earliest phase that still requires work or review.
     recommended_phase = 8
     if overlap:
         recommended_phase = 1
     else:
-        # Advance past earlier phases when downstream work is incomplete? Keep conservative:
-        # pick earliest non-done phase so skipped prerequisites stay visible.
         for entry in phase_states:
-            if entry["status"] != "done":
+            if entry["status"] not in ("done", "skipped"):
                 recommended_phase = entry["phase"]
                 break
 
@@ -867,6 +908,7 @@ def inspect_project(
 
     counts = {
         "phases_done": sum(1 for p in phase_states if p["status"] == "done"),
+        "phases_skipped": sum(1 for p in phase_states if p["status"] == "skipped"),
         "phases_in_progress": sum(1 for p in phase_states if p["status"] == "in_progress"),
         "phases_needs_review": sum(1 for p in phase_states if p["status"] == "needs_review"),
         "phases_pending": sum(1 for p in phase_states if p["status"] == "pending"),
@@ -874,6 +916,7 @@ def inspect_project(
         "missing_artifacts_total": sum(len(p["missing_artifacts"]) for p in phase_states),
         "recorded_decisions": len(recorded_decision_ids),
         "open_decisions": len(open_decision_ids),
+        "unverified_hypotheses": len(unverified_hypothesis_ids),
         "warnings": len(warnings),
     }
 
@@ -901,8 +944,10 @@ def inspect_project(
         "recommended_skill": recommended_skill,
         "recommended_references": PHASE_REFERENCES[recommended_phase],
         "phase_states": phase_states,
+        "skipped_phases": skipped_phases,
         "recorded_decision_ids": recorded_decision_ids,
         "open_decision_ids": open_decision_ids,
+        "unverified_hypothesis_ids": unverified_hypothesis_ids,
         "missing_scaffolds": missing_scaffolds,
         "scan_summary": scan_summary,
     }
@@ -1153,6 +1198,92 @@ def run_self_tests() -> int:
         _check(r11["counts"]["phases_done"] == 8, "case 11 all 8 phases done")
         _check(r11["proof_layers"]["runtime_visible"] == "pending", "case 11 runtime_visible remains pending")
         _check(str(base) not in json.dumps(r11, ensure_ascii=False), "case 11 abs path leak")
+
+        # 12. Mid-adoption skipped phases and user hypothesis isolation
+        dev12, art12 = base / "c12_dev", base / "c12_art"
+        dev12.mkdir()
+        art12.mkdir()
+        _write_text(
+            dev12 / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "## Phase Progress (1~8)",
+                    "| Phase | Name | Stage | Status | Evidence | Exit Gate |",
+                    "| --- | --- | --- | --- | --- | --- |",
+                    "| 1 | workspace | pre-Stage | skipped | legacy | manual |",
+                    "| 2 | triage | pre-Stage | skipped | legacy | manual |",
+                    "| 3 | analysis | pre-Stage | skipped | legacy | manual |",
+                    "| 4 | cli | Stage 0 | pending | | cli |",
+                    "## User Claims & Hypotheses",
+                    "| ID | Phase | Claim | Confidence | Verification | Status |",
+                    "| --- | --- | --- | --- | --- | --- |",
+                    "| H-001 | 2 | Suspect custom XOR pack | `weak_hypothesis` | scan | `unverified` |",
+                    "| H-002 | 2 | UTF-8 script files | `strong_hypothesis` | scan | `confirmed` |",
+                ]
+            )
+            + "\n",
+        )
+        r12 = inspect_project(dev12, title, art12, None)
+        _check(r12["skipped_phases"] == [1, 2, 3], "case 12 skipped_phases")
+        _check(r12["recommended_phase"] == 4, "case 12 recommended_phase 4")
+        _check(r12["unverified_hypothesis_ids"] == ["H-001"], "case 12 unverified hypotheses")
+        _check(r12["counts"]["phases_skipped"] == 3, "case 12 phases_skipped count")
+        _check(r12["counts"]["unverified_hypotheses"] == 1, "case 12 unverified count")
+        _check(r12["proof_layers"]["extraction"] == "pending", "case 12 skipped never proves extraction")
+
+        # 13. Hard warnings cannot be bypassed by skipped markers
+        dev13 = base / "c13_dev"
+        game13 = dev13 / "nested_game"
+        game13.mkdir(parents=True)
+        _write_text(
+            dev13 / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "## Phase Progress (1~8)",
+                    "| Phase | Name | Stage | Status | Evidence | Exit Gate |",
+                    "| --- | --- | --- | --- | --- | --- |",
+                    "| 1 | workspace | pre-Stage | skipped | | |",
+                    "| 2 | triage | pre-Stage | skipped | | |",
+                ]
+            )
+            + "\n",
+        )
+        r13a = inspect_project(dev13, title, None, game13)
+        _check(r13a["status"] == "blocked", "case 13a overlap stays blocked")
+        _check(r13a["phase_states"][0]["status"] == "needs_review", "case 13a phase 1 stays needs_review")
+        _check(r13a["recommended_phase"] == 1, "case 13a recommended_phase 1")
+
+        dev13b, art13b = base / "c13b_dev", base / "c13b_art"
+        dev13b.mkdir()
+        art13b.mkdir()
+        _write_text(
+            dev13b / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "## Phase Progress (1~8)",
+                    "| Phase | Name | Stage | Status | Evidence | Exit Gate |",
+                    "| --- | --- | --- | --- | --- | --- |",
+                    "| 1 | workspace | pre-Stage | skipped | | |",
+                    "| 2 | triage | pre-Stage | skipped | | |",
+                ]
+            )
+            + "\n",
+        )
+        _write_json(
+            art13b / f"reports/{title}_engine_structure_scan.json",
+            {
+                "status": "uncertain",
+                "coverage": {"complete": False},
+                "engine_class": "unknown",
+                "confidence": "unknown",
+                "recommended_next_step": "narrow_rescan_once_then_static_first",
+                "oss_unpack_candidates": [],
+                "protector_signals": [],
+            },
+        )
+        r13b = inspect_project(dev13b, title, art13b, None)
+        _check(r13b["phase_states"][1]["status"] == "needs_review", "case 13b incomplete scan stays needs_review")
+        _check(r13b["recommended_phase"] == 2, "case 13b recommended_phase 2")
 
     print("SELFTEST_OK")
     return 0
