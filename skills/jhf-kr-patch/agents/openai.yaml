@@ -1,0 +1,4 @@
+interface:
+  display_name: "JHF KR Patch"
+  short_description: "Korean patch RE workflow router"
+  default_prompt: "Use $jhf-kr-patch to set up a proof-gated Korean patch workflow for this game."

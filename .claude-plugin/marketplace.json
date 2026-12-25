@@ -1,0 +1,15 @@
+{
+  "name": "jhf-kr-patch",
+  "description": "Team JHF PC/레거시 게임 한국어 패치 온디맨드 Agent Skill 마켓플레이스.",
+  "owner": {
+    "name": "Team JHF"
+  },
+  "plugins": [
+    {
+      "name": "jhf-kr-patch",
+      "source": "./",
+      "version": "0.3.0",
+      "description": "PC/레거시 게임 한국어 패치를 시작하거나 분석·번역·빌드·배포·릴리즈를 진행할 때 사용하는 경로 비의존 16개 reference 온디맨드 워크플로입니다."
+    }
+  ]
+}

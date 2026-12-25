@@ -1,0 +1,32 @@
+default_install_hook_types: [pre-commit, commit-msg]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: cef0300fd0fc4d2a87a85fa2093c6b283ea36f4b  # v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: \.md$
+      - id: end-of-file-fixer
+        exclude: \.md$
+      - id: check-yaml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=5000]
+
+  - repo: local
+    hooks:
+      - id: validate-skill-repo
+        name: Validate skill repository integrity and zero hardcoded paths
+        language: python
+        entry: python scripts/validate_skill_repo.py --strict-tracked
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      - id: commit-convention
+        name: Commit message convention check
+        language: python
+        entry: python scripts/check_commit_msg.py
+        stages: [commit-msg]
+        pass_filenames: true
+        always_run: true

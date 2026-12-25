@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Engine Structure Scan"
+  short_description: "Deterministic engine, format, and Ghidra seed scan"
+  default_prompt: "Use $game-engine-structure-scan to run the bundled read-only scanner and emit OSS unpack candidates and Ghidra seed hints."

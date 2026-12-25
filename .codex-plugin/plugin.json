@@ -1,0 +1,39 @@
+{
+  "name": "jhf-kr-patch",
+  "version": "0.3.0",
+  "description": "Use when starting or advancing a PC or legacy game Korean localization patch; routes to 16 path-independent references across triage, RE, workbook promotion, launchers, QA, and release governance.",
+  "author": {
+    "name": "Team JHF"
+  },
+  "homepage": "https://github.com/Team-JHF-Patch/jhf-kr-patch-skill",
+  "repository": "https://github.com/Team-JHF-Patch/jhf-kr-patch-skill",
+  "license": "MIT",
+  "keywords": [
+    "korean-localization",
+    "reverse-engineering",
+    "path-independent",
+    "ghidra",
+    "abi-verification",
+    "translation-workbook",
+    "canonical-pipeline",
+    "deterministic-launcher",
+    "release-governance"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "JHF KR Patch",
+    "shortDescription": "Path-independent Korean patch and RE workflow.",
+    "longDescription": "Path-independent, 16-reference Korean localization workflow covering isolated workspaces, explicit consent and DRM gates, architecture-scoped ABI checks, overlap-safe container repack validation, human-reviewed promotion, deterministic launchers, inline-hook safety checks, and release governance.",
+    "developerName": "Team JHF",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Analyze",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Set up a path-independent Korean patch workspace for this game.",
+      "Triage this game using Data-Before-Code and draft a root-relative profile.",
+      "Run ABI cross-checks and design safe container/hook gates."
+    ]
+  }
+}

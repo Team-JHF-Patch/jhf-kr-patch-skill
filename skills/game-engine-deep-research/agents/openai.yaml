@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Engine Deep Research"
+  short_description: "First-pass OSS unpack trial gate"
+  default_prompt: "Use $game-engine-deep-research to evaluate and trial audited OSS unpack tools for detected engines or formats."

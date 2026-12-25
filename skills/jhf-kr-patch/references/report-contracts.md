@@ -1,0 +1,104 @@
+# Report Contracts
+
+## 목적
+
+도구와 에이전트가 서로 다른 리포트 형식을 매번 새로 해석하지 않도록 **경로 비의존 기계 판독 JSON 리포트**와 봉인 매니페스트의 공통 계약을 정의한다.
+
+## 공통 JSON 스키마 및 경로 필드 불변식
+
+모든 `inputs`/`outputs` 항목은 호스트 절대경로 문자열 대신 **`root_kind` + 검증된 루트 상대 POSIX `rel_path` + `sha256`** 구조만 사용한다(`workspace-and-path-contract.md` `ERR_PATH_ESCAPE` 검증 적용).
+
+```json
+{
+  "report_type": "repack_contract",
+  "schema_version": "0.2",
+  "status": "success",
+  "failure_type": null,
+  "target": {
+    "title": "",
+    "version": "",
+    "runtime_target": ""
+  },
+  "inputs": [
+    { "root_kind": "dev", "rel_path": "tooling/localization/workbooks/example.xlsx", "sha256": "" }
+  ],
+  "outputs": [
+    { "root_kind": "artifact", "rel_path": "patch_build/example.bin", "sha256": "" }
+  ],
+  "counts": {},
+  "warnings": [],
+  "errors": [],
+  "proof_layers": {
+    "extraction": "pending",
+    "build_apply": "pending",
+    "package_release": "pending",
+    "runtime_memory": "pending",
+    "runtime_visible": "pending"
+  },
+  "stop_line": "extraction_pending",
+  "next_gate": "extraction_review"
+}
+```
+
+- 허용 `root_kind`: `dev` | `game` | `artifact` | `backup` | `deploy` | `save` | `temp`
+- 허용 `status`: `success` | `blocked` | `failed` | `uncertain` | `skipped` (전체 파이프라인 완료가 아니라 해당 명령 실행 결과)
+- 허용 `proof_layers` 값: `success` | `blocked` | `failed` | `uncertain` | `skipped` | `pending`
+- `stop_line` 표준 패턴: `<layer>_complete` | `<layer>_pending` | `human_gate_<layer>` (`<layer>` = `extraction` / `build_apply` / `package_release` / `runtime_memory` / `runtime_visible`)
+- 실패 분류(`failure_type`) 값은 성공 시 `null`, 실패·차단 시 `evidence-and-safety-gates.md` 정규 enum 키만 사용한다.
+
+## 주요 리포트·봉인 산출물
+
+> 아래 표는 대표 산출물이며, 표 이외의 프로젝트 JSON 리포트·로그도 동일한 `(root_kind, rel_path, sha256)` 구조, 정규 `confidence` enum, `failure_type` enum 계약을 준용한다.
+
+| 파일명 패턴 | 역할 |
+| --- | --- |
+| `*_engine_structure_scan.json` | Phase 2 read-only 엔진·패킹·컨테이너·인코딩 초기 스캔 결과(상세 계약은 아래 섹션 참조) |
+| `*_skill_tool_research.md` | Phase 2 외부 스킬·보조 도구 출처·커밋 SHA·사전 감사 결과 |
+| `*_known_engine_tool_matrix.md` | Phase 2 기성 엔진 및 감지된 압축·패커·미들웨어 1차 OSS unpacker/repacker 후보·trial 평가표 |
+| `<title>_profile.json` | Phase 2~3 per-title 분석 프로필 기계 판독 정본(공통 스키마 준용) |
+| `*_attempts.jsonl` | Phase 3/7 단일 변수 시도·실패·`negative_evidence` 기록 |
+| `*_readiness_report.json` | 착수 전 readiness 준비도·차단 사유(`blocked_preflight` 판정) |
+| `*_container_contract_report.json` | 컨테이너 100% read-only 디코드·no-op round-trip 검증 |
+| `*_repack_contract_report.json` | 헤더·엔트리·좌표별 dedupe/중첩 차단·재디코드 내용 검증·분리 집계 |
+| `*_workbook_shape_report.json` | 컬럼 분류(`core`/`conditional`/`extension`/`unknown`/`missing`), `control_code_manifest` |
+| `*_font_glyph_scope.json` / `*_font_coverage_report.json` | 글리프 범위, `workbook_coverage_pct`, 잔상 검사, `renderer_width_mode` |
+| `*_text_output_trace_report.json` | 로더·lookup·render sink hit 결과 |
+| `*_preflight_report.json` | Stage 1 정본 승격 사전 검사(충돌, parity, 인코딩, 글리프, placeholder) |
+| `prepared-promotion-plan.json` | Stage 1 `prepare-promotion` 봉인 승격 단위·해시 |
+| `build_plan.json` | Stage 2 봉인 빌드 입력(`root_kind`, `rel_path`, `sha256`) 고정 manifest |
+| `source_provenance.json` | Stage 2 빌드 당시 Git `HEAD`·dirty 상태 sidecar |
+| `*_deployment_verification_report.json` | 비공개 격리 테스트 배포 readback 4종 및 절대경로 유입 `0`건 결과 |
+| `*_regression_matrix.json` | 회귀 8축·restore proof 상태 |
+| `*_release_package_report.json` | 패키지 구성, 해시, 금지 자산·절대경로 `0`건 검사 |
+| `<artifact_dir>/release_plans/<version>/` | Stage 5T `B1/B3` 승인 release plan·변경 요약(live latest stable baseline·토폴로지·대상 `owner/repo` 결속) |
+| `<artifact_dir>/release_candidates/<version>/manifest.json` | `single-repo` `C3` 핵심 5축 결속 매니페스트(공통 JSON 스키마 준용: 버전/채널/대상, `A3` 태그·commit, `artifact_id`·`source_provenance`, 승인 노트/plan 해시, Stage 6 proof·ZIP 이름/SHA-256) |
+| `*_post_update_diff.json` | 게임 업데이트 후 원본 해시 변경 내역 |
+
+## `*_engine_structure_scan.json` 스키마 계약
+
+동봉 스캐너(`<skill_dir>/scripts/scan_game_structure.py`, `<skill_dir>`=`game-engine-structure-scan`)가 자동 생성하는 초기 스캔 리포트는 공통 스키마 위에 아래 전용 필드를 추가한다.
+
+- **자동 생성 필드**:
+  - `scan_root`: `{"root_kind": "game", "scope": "root"}` (`inputs: []` — 루트 자체를 `.` 경로로 기록하지 않음)
+  - `coverage`: `complete`, `truncated_by_max_files`, `read_errors`, `dir_errors`, `pe_skipped_by_limit`, `managed_dlls_skipped_by_limit`, `legacy_skipped_by_limit`, `small_unknown_peek_skipped`, `malformed_pe_count`, `containers_total`, `containers_truncated`, `probed_containers`. `managed_dlls_skipped_by_limit`는 `.exe`·네이티브 DLL·`Assembly-CSharp` 우선 파싱 후 상한에 밀린 Unity Mono `Managed/` 프레임워크 DLL 수이므로 단독으로는 `complete`를 깨지 않는다(단 `managed_dlls_skipped_by_limit > 0` 또는 `malformed_pe_count > 0`이면 `no_pe_packing_signal_detected`를 억제). `small_unknown_peek_skipped`는 소형 미지 확장자 헤더 상한으로 건너뛴 개수를 투명하게 기록한다. 그 외 불완전(`complete == false`) 또는 `files_scanned == 0`이면 `status = "uncertain"`, `proof_layers.extraction = "uncertain"`, `stop_line = "extraction_pending"`, `negative_evidence = []`.
+  - 핵심 분류·자산 필드: `engine_class`, `confidence`, `engine_candidates`, `middleware_signals`, `pe_binaries`, `legacy_executables`, `packing_signals`, `container_candidates`, `unknown_extension_groups`, `font_candidates`, `script_candidates`, `extension_summary`, `negative_evidence`.
+  - `runtime_target_candidates`: 상위 5건(`root_kind`, `rel_path`, `kind`, `score`, `reasons`). 스캐너는 `target.runtime_target`을 항상 `""`로 두고 자동 확정하지 않는다.
+  - `protector_signals`: DRM·프로텍터 감지 결과(`protector`, `target_rel_paths`, `analysis_tool`, `drm_bypass_forbidden: true`). `oss_unpack_candidates`와 완전히 분리된다.
+  - `oss_unpack_candidates`: 40개 표시 절단 전 전체 컨테이너·엔진·미들웨어 아카이브·단독 정적 패커 기준 후보 목록. `candidate_tools[].role` enum은 `extract` | `repack` | `static_unpack_only` | `runtime_hook` | `analyze`.
+  - `unmapped_known_formats`: 내장 엔진 언패커가 없는 표준 아카이브(`zip`/`7z`/`rar`/`gzip`/`zstd`/`arj`/`sqlite`)와 정적 언패커 미매핑 패커 목록.
+  - `container_candidates[].source` 5종: `known_extension` | `unknown_ext_known_magic` | `extensionless_binary` | `large_unknown_binary` | `unknown_ext_family`.
+  - `ghidra_seed_hints`: `handoff_boundary`, `primary_binaries`(점수 상위 5건), `packing_caveats`, `priority_containers`, `unknown_extension_groups`, `suggested_anchors`.
+  - `recommended_next_step`: `oss_first_unpack_known_engine` | `oss_first_unpack_known_format_then_ghidra` | `static_first_ghidra_abi` | `narrow_rescan_once_then_static_first`.
+- **에이전트·사람 작성 필드 (`<title>_profile.json` 승격 시)**: 검증 후 확정된 `target.runtime_target`, `static_reference`, `L0~L4` 가설, `next_test`, 시리즈 선례 격리 근거, stale 무효화 조건.
+
+## 금지
+
+- 사람이 읽는 로그만 남기고 기계 리포트를 생략하지 않는다.
+- `errors`가 비어 있지 않은데 `status: "success"`로 기록하지 않는다.
+- 다음 단계가 남아 있는데 `next_gate`를 비워 두지 않는다.
+- private raw 데이터를 리포트에 복제하지 않는다(상대 경로, 해시, count, 요약만 기록).
+
+## 다음 단계
+
+- **워크북 스키마·원자적 IO·다중 승격 일관성** → `workbook-and-promotion.md`
+- **Stage 2 봉인 빌드·비공개 격리 테스트 배포** → `build-deploy-and-verify.md`

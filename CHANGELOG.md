@@ -1,0 +1,116 @@
+# Changelog
+
+## Version Policy
+
+- 버전 표기와 플러그인 매니페스트·Git 태그는 모두 SemVer 3자리(`<major>.<minor>.<patch>`, 예: `0.3.0`)로 통일합니다.
+- 호환 변경·문서/정책 보강은 `<patch>`, 기능/구조 개편은 `<minor>`, 장기 안정화 승격은 `1.0.0`을 올립니다.
+
+## 0.3.0 - 2026-12-25
+
+결정적 엔진·구조 스캐너(`scan_game_structure.py`) 도입과 4단 스캐폴딩·위임 아키텍처 개편을 반영하고, 검증기·안전·릴리즈·문서 계약 정합성을 강화했습니다.
+
+- **결정적 엔진·구조 스캐너 신설 및 강화 (`skills/game-engine-structure-scan/scripts/scan_game_structure.py`)**:
+  - 표준 라이브러리 전용 read-only 스캐너 신설: PE32/PE32+·CLR·Authenticode Security Directory(index 4) 오버레이 분리·Rich 헤더·툴체인 힌트·섹션 Shannon 엔트로피(`.rsrc` 고엔트로피 및 `.bss`/`.tbss`/`bss`/`.tls`/`tls` 분리)·Win32/CD-ROM 패커/프로텍터 섹션·DOS MZ/NE/LE/LX 패커(`PKLITE`/`LZEXE` `LZ09`·`LZ91`/`EXEPACK`/`DIET`/`WWPACK`/`UPX-DOS`)·DOS 익스텐더(`DOS/4GW`/`DOS/32A`/`PMODE/W`/`CauseWay`/`DJGPP`)·기성·레트로 엔진 30종/미들웨어 5종 시그니처·`.pack` EOF trailer 및 UE `.pak` footer(`E1 12 6F 5A`, LE `0x5A6F12E1`)·고전 압축(`SZDD`/`KWAJ`/`LHA` `-lh0-`·`-lh1-`·`-lh4-`~`-lh7-`/`MSCF`/`ISc(`/ARJ)·확장자 없는 바이너리(`extensionless_binary`)·미지 확장자 가족(`unknown_extension_groups`).
+  - 안전성·불완전 스캔: `--game-root` 자체 링크 거부(`ERR_SCAN_ROOT_SYMLINK`), Windows junction/reparse point 차단(MountPoint/Symlink 한정), 방문 디렉터리 순환 방지·재검사, `--title` 검증(`ERR_SCAN_TITLE_INVALID`), `--out` `..` 및 `samefile` 기반 확장 경로 우회 차단, 하드링크 원본 변이를 막는 임시 파일 작성·`os.replace` 원자적 출력 교체, 역슬래시 없는 비-UTF-8 파일명 정규화, stdout UTF-8 재설정, `scan_root` 분리(`inputs: []`).
+  - `coverage`(`complete`, `truncated_by_max_files`, `read_errors`, `dir_errors`, `pe_skipped_by_limit`, `managed_dlls_skipped_by_limit`, `legacy_skipped_by_limit`, `small_unknown_peek_skipped`, `malformed_pe_count`, `containers_total`, `containers_truncated`, `probed_containers`)와 `negative_evidence` 억제 규칙을 구현했습니다. 불완전·0건 스캔 시 `status: "uncertain"`으로 전환하고, PE/non-PE 상한 분리 및 잘린 섹션 테이블(`malformed_pe`) 감지를 반영했습니다.
+  - 2패스 PE 우선순위 파싱(`.exe`·네이티브 DLL·`Assembly-CSharp` 우선, Unity Mono `Managed/` 프레임워크 DLL 분리), `os.scandir`+스마트 헤더 읽기 고속화, `target.runtime_target` 공란 유지 및 점수 기반 `runtime_target_candidates`(안티치트 부트스트래퍼 감점, `*-Shipping.exe`·`Binaries/Win64/`·`Win32/` 보정 가점)를 적용했습니다.
+  - DRM·프로텍터(`ASProtect` 포함)를 `protector_signals`로 분리하고 `protected_files`를 선행 수집해 모든 `oss_unpack_candidates` 대상에서 제외하며, `criware`는 실제 아카이브(`.cpk`/`.acb`/`.awb`) 경로만 추출 대상으로 넘기고 `.usm`(`CRID`)은 미들웨어 신호 전용으로 분리했습니다. `.ucas`/`.utoc`를 컨테이너로 편입하고 `unmapped_known_formats`를 별도 보고합니다.
+  - 엔진 증거를 `strong_magic`/`weak_path`로 분리하고 `.utoc`/`.ucas` 쌍·단일 파일 중복 제거(`unique_file_count`), `defaultdict` 빈 키 생성 차단, 0바이트 더미 차단, 1·2위 동점 혼합 경고(`ERR_SCAN_MIXED_ENGINE_SIGNALS`), `custom_engine` 상한(`weak_hypothesis`), `unknown` 우선 4갈래 `recommended_next_step`, Godot dead `elif` 제거, Unreal DLL 단어 경계 매칭, 절단 전 전체 컨테이너 OSS 매핑, `rvpacker-txt-rs` 갱신 및 `JPEXS` 추가를 반영했습니다.
+  - `(ext, top_dir)` 그룹별 대표 1개 우선 16개 심층 프로브, 평문(ASCII/UTF-8/UTF-16LE) 차단, 일본어/영어/UTF-16LE 평문 XOR 미오탐 및 복호 근거 기반 `single_byte_xor_suspect`, `zlib_stream_verified`/`zlib_prefix_decoded` 분리, 실제 해제 기반 `gzip_member`, `BZh[1-9]` + `1AY&SY` 블록 매직 기반 `bzip2_stream`, 외부 offset-0 매직 중복 제외, 꼬리 인덱스 라벨 정정, 선형 `ASCII_FILENAME_RE`를 적용했습니다.
+  - `--self-test`의 `assert`를 `check()`로 교체(`-O` 최적화 대응), `random.Random(20261225)` 결정화, 하드링크 쓰기 실패 전파, 30종 엔진 전수 도달성 및 회귀 테스트 24케이스를 포함했습니다.
+- **검증기·커밋 훅·Pre-commit·`.gitignore` 강화**:
+  - `scripts/validate_skill_repo.py`(`EXPECTED_VERSION="0.3.0"`): 읽기 전 루트 경계 선검사(`ensure_inside_root`), `git rev-parse --show-toplevel` 확인 및 0건 스캔 실패, 3개 스킬 `SKILL.md` 크기(`<= 8,192B`) 및 `description` 꺾쇠괄호(`<`, `>`) 차단, 유니코드 드라이브/UNC/`file` 삼중 슬래시/유니코드 이중 슬래시/시스템 절대경로(`etc`, `usr` 하위; `env` shebang 제외)/소문자 레지스트리/환경변수·`os.getenv`/`${HOME}`/`~`·사설 IPv4(문장 끝 마침표 포함) 탐지, BOM·제로폭 문자·추적된 금지 바이너리 차단, 선택적 로컬 비추적 패턴(`.jhf-kr-patch/extra_leak_patterns.txt`), 엄격한 자체 YAML 파서(중복 키·escape·탭 들여쓰기 거부), 동반 스킬 `../` 및 확장 `script_path_re`, `-I -B -O` 격리·최적화 스캐너 `--self-test`(`SELFTEST_OK` 정확 일치), `--strict-tracked`(Git 추적 실패 시 fail-closed), `.gitattributes`/`LICENSE` EOF 검사를 반영했습니다.
+  - `scripts/check_commit_msg.py`: Conventional Commits `!` 표기 및 `Merge branches`/`Merge commit`/`remote-tracking branches`/`Reapply`/`amend!`·단일 문자 `fixup! X` 허용, 가시 문자 없는 제목 차단, 오류 출력 시 원문 재출력 생략, docstring 갱신.
+  - `.pre-commit-config.yaml`: `pre-commit-hooks` `rev` 커밋 SHA 고정(`cef0300fd0fc4d2a87a85fa2093c6b283ea36f4b`), 미사용 `check-toml` 제거, `validate_skill_repo.py --strict-tracked` 기본 활성.
+  - `.gitignore`: 에이전트 로컬 폴더(`.claude/`, `.codex/`, `.agents/`), OS/편집기 잔여물, 게임 미디어·폰트·아카이브 자산(`*.bmp`~`*.otf`, `*.webp`, `*.woff`, `*.woff2`, `*.ucas`, `*.utoc`, `*.usm`, `*.cpk`) 추가(`.claude-plugin/`, `.codex-plugin/`, `scripts/` 추적 유지).
+- **4단 구조화·안전·릴리즈·문서 정합성 동기화 (`v0.3.0`)**:
+  - `SKILL.md` 3종(`description` 꺾쇠괄호 제거 및 비-GitHub 대체 감사 조건 일치), `openai.yaml` 3종, `README.md`, `CONTRIBUTING.md`, `evidence-packet.md`, `engine-triage-and-profile.md`(엔진 30종/미들웨어 5종 시그니처 매트릭스, 자동 신호 vs 수동 포맷 확인 구분, PE/프로텍터 분리, 1990년대 DOS·압축 지표표, UE Pak LE 바이트 정정), `skill-and-tool-research.md`(공개 OSS 카탈로그, 비-GitHub 공식 배포 대체 감사 규격, `arc_unpacker` archived 주의, `rvpacker-txt-rs`, `JPEXS`), `container-and-repack-analysis.md`(분할 엔트로피·임베디드 압축 정량 표), `report-contracts.md`(스캐너 전용 스키마 명시), `ghidra-and-abi-analysis.md`, `surface-and-runtime-ownership.md`를 동기화했습니다.
+  - `release-and-handoff.md`: `A1`/`D4` `git fetch origin` 선행, `baseline_state`(`present`/`verified_absent`/`lookup_failed`), `C4`/`C5` 분리 및 `C5` enum, `dual-repo` `E1` 태그 분리, `E4`의 `E2` 동일 스키마 재대조 및 `stable`/`pre-release` 전환 값 명시, 저장소 이전 시 구 소유자 계정 보유·업데이터 SHA-256 검증(서명은 권장).
+  - `evidence-and-safety-gates.md`: 동의 필요(`<game_root>`)와 항상 거부(DRM/수정 EXE 전체 교체 배포) 분리, 로컬 해시 일치 델타 적용 경계, 훅 검증 대상 모듈(메인 EXE 또는 대상 DLL) 통일, `approval_span: batch`에서 `Stage 7P`/`E4` 제외, 번역물 2차적저작물 표현 정정.
+  - `launcher-and-runtime-hook.md`, `container-and-repack-analysis.md`, `encoding-and-font-analysis.md`: `restore` 첫 변경 전 백업 바이트 전수 검증·기본 무변경 중단(부분 복원 분리), 언팩 시점/정지 스레드 IP 확인·`DllMain` 로더 락 회피·PE 타임스탬프 고정 옵션, 빈 워크북 no-op(`byte-identical`) vs 강제 rebuild(`contract-equivalent`) 분리, 물리 출력 버퍼 기준 엔트리 간 중첩 차단, `slot_total_bytes` vs `payload_budget_bytes` 정규화.
+  - `SKILL.md` 경량화 및 현재 truth 확인 1단계 이동, 동반 스킬 `../jhf-kr-patch/references/…` 경로·엔진 리서치 분기 조건·`unknown` 종료 조건 통일, `reviewed`/`preflight`/`workbook_gate` 순환 해소, `worktree_integration_guard` 선택 계약 분리, `report-contracts.md` 예시 JSON 정합화, `term_priority_policy.md`·`canon/` 트리 명시.
+
+## 0.2.1 - 2026-12-25
+
+타이틀·환경 종속 표현을 일반화하고 최신 파이프라인·런타임·QA·릴리즈 운영 정책을 반영했습니다.
+
+- **타이틀·외부 환경 종속성 일반화**:
+  - 외부 노트·환경 종속 연동과 특정 타이틀 예시를 일반화해 순수 repo-local 핸드오프 및 타이틀 독립 원칙으로 정비했습니다.
+  - 매니페스트 3종(`v0.2.1`)의 `description`을 사용 시점 중심의 간결한 문장으로 정리했습니다.
+- **최신 파이프라인·운영 정책 반영**:
+  - **Windows 로케일 안전성**: UTF-8 모드 Python에서 비-UTF-8(예: CP949/OEM) `tasklist` 출력
+    디코딩 오류를 방지하고 디코딩 실패 시 `STOPPED` 오판 없이 fail-closed 중단합니다.
+  - **세이브 독립 패키지 공존 & 단일 정책 참조**: 세이브를 건드리지 않는 패키지(`save_slots=[]` 등)는
+    기존 사용자 세이브를 변이·삭제하지 않고 `apply`/`status`/`restore`를 통과하며, 업데이터·가드의
+    `owner/repo`는 단일 정책 파일에서 참조합니다.
+  - **인라인 훅 & Baked Graphics**: 훅의 호출 규약·레지스터·원본 반환값(예: `HRESULT`) 보존,
+    팔레트 크로마키 인덱스 무손실 보존 및 델타 승격, 런타임 참조 0건 미사용 레거시 자산(dead asset) 구분을 명시했습니다.
+  - **자동화·격리 QA 경계**: 크롤러 스텝 상한·반복 가드 조기 종료의 `complete=false` fail-closed 기록,
+    구형 Direct3D9 백버퍼 직접 캡처 등 비침습 캡처 우선, 비대화형 데스크톱 GUI E2E 분리를 추가했습니다.
+  - **릴리즈·인증·노트 계약**: 지정 계정 `gh auth token` 우선 조회(폴백 credential helper, `/user` 일치 확인),
+    공통 렌더러 기반 선택적 GFM 표 릴리즈 노트·금지어 검증, ZIP 내부 `RELEASE_NOTES.md` 자기 SHA 미포함,
+    저장소 이전 시 `301` 리다이렉트 유지를 위한 구 슬러그 비움 정책을 반영했습니다.
+- **검증기·훅 고도화**:
+  - `scripts/validate_skill_repo.py`에 시크릿/토큰, 이메일 주소 등 민감정보 탐지 패턴과
+    조각 결합 self-test를 추가하고 allowlist를 동기화했습니다.
+  - `scripts/check_commit_msg.py`의 주석·docstring을 영문(`why` 중심)으로 전환하고
+    `ERR_COMMIT_MSG_*` 표준 에러 코드를 추가했습니다.
+
+## 0.2.0 - 2026-12-22
+
+현행 파이프라인, 최신 하네스 경량화 원칙, Windows-native 셸 및 코드 주석/예외
+규약, **경로 비의존 아키텍처**, 다작품 분석 경험 압축, 및 검증·릴리즈 계약을 반영해 전면 재구조화했습니다.
+
+- **구조 통합 및 경량화 (8단계 기준 16개 reference)**:
+  - 분산된 reference를 8단계 E2E 파이프라인 기준 16개 reference로 재편했습니다:
+    `workspace-and-path-contract`, `evidence-and-safety-gates`,
+    `skill-and-tool-research`, `engine-triage-and-profile`,
+    `ghidra-and-abi-analysis`, `container-and-repack-analysis`,
+    `surface-and-runtime-ownership`, `encoding-and-font-analysis`,
+    `pipeline-architecture`, `report-contracts`, `workbook-and-promotion`,
+    `canon-and-translation-quality`, `launcher-and-runtime-hook`,
+    `build-deploy-and-verify`, `troubleshooting-and-repair`,
+    `release-and-handoff`.
+- **경로 비의존·안전·소유권 게이트 정교화**:
+  - 논리 루트(`dev`, `game`, `artifact`, `backup`, `deploy`, 선택 `save`/`temp`)와
+    `rel_path` 루트 이탈 차단(`ERR_PATH_ESCAPE`), 비추적 설정 `git check-ignore`,
+    착수 전 readiness·순정 판정→격리→봉인 순서·`source_lock` 계약을 정비했습니다.
+  - 진입점(`SKILL.md`)에 안전 문서 필수 열람 규칙과 DRM 우회 거부를 추가하고,
+    `evidence-and-safety-gates.md`에 `confidence` enum 대응표, `approval_span`,
+    원격 3단계(tag/draft/publish) 동의 분리, `Steam/DRM 인접 실험` 동의 행을 보강했습니다.
+  - `reviewed` 승격의 사람 검토 필수 조건, 캐논 정본 단일화 및 `approved` 3조건,
+    커스텀 글리프 레지스트리 대상 타이틀 한정 시딩 절차, 다중 파일 승격 롤백 일관성,
+    런처 게임 루트 명시 인자 1순위 및 `patched_sha256`/`added_files` 소유권 보호 `restore`를 추가했습니다.
+- **분석·파이프라인·릴리즈 결속 계약 보강**:
+  - 아키텍처별 ABI 교차검증 범위(`32-bit x86` 사례 명시), 문자열 래퍼 Growth의
+    단위·소유권·COW/view·런타임 검증 필수 조건, 다단 컨테이너 좌표별 dedupe와
+    부분 중첩 fail-closed 차단·재디코드 내용/비변경 보존 검증, 인코딩별 종단·메타데이터
+    예산식, 인라인 훅 최소 안전 조건(상대 분기 재배치·스레드 안전·`FlushInstructionCache`)을 반영했습니다.
+  - Stage 0 부트스트랩, 단일 패치 CLI와 전용 guard 분리, 단일 저장소 기본(`A→B→C→E`,
+    guard 미도입 시 표준 `git tag` + `gh release` CLI 및 핵심 5축 경량 결속) +
+    이중 저장소 선택(`D1~D4` PR rebase merge·`release_finalize`) 분기 경계(기존 계약 우선·충돌 중단,
+    Gate 1·2 반려 규칙, `E1~E5` 원격·baseline·채널별 latest 재검증, `dual-repo` `D1~D3` 동의 행), `A1~E5` 릴리즈 체크리스트,
+    `Human Gate 1·2`·`RUNTIME_SMOKE` 정의, 6단 복구 proof 기준표, Roslyn `/pathmap`·
+    네이티브 프리픽스 매핑·ASCII/UTF-16LE 경로 스캔을 반영했습니다.
+- **검증기·커밋 훅 고도화 (`scripts/validate_skill_repo.py`, `scripts/check_commit_msg.py`, `.pre-commit-config.yaml`)**:
+  - Git 관리 파일 대상 스캔, 원문·이스케이프 축약본·디코드 JSON 문자열 경로 누수 검사,
+    조각 결합 내장 양성/음성 self-test, EOF 개행, 필수 스킬 3종 및 엄격한 frontmatter/`openai.yaml`
+    파싱, 저장소 전역 상대 링크·템플릿 고아·`README.md` reference 목록 일치, 매니페스트 3종 정체성,
+    strict commit scope 검증, `pre-commit` 자동 훅 연동을 적용했습니다.
+
+## 0.1.1 - 2026-06-29
+
+초기 구조 정비와 인코딩·폰트·증거 계층·릴리즈 유지보수 계약을 보강했습니다.
+
+- 한글 폰트 빌드·주입 절차, 인코딩/버퍼 변환 계약, 5-레이어 `proof_layers`,
+  정규 실패 분류 enum 통합, 리팩 backup/hash 0단계, 단일 정본 포인터화,
+  교차참조 체인, 타이틀 고유 심볼 예시 격리, 라우터 표준화, 라이프사이클 끝단 보강,
+  `tooling/localization/` 경로 통일 및 `master_status` 1차 문서화를 반영했습니다.
+
+## 0.1.0 - 2026-06-29
+
+첫 배포입니다.
+
+- PC/레거시 게임 한국어 패치 파이프라인을 Agent Skill 형태로 정리했습니다.
+- `jhf-kr-patch`, `game-engine-structure-scan`, `game-engine-deep-research`
+  스킬과 Codex/Claude 플러그인 호환 메타데이터를 포함했습니다.
