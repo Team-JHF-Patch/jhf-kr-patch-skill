@@ -1,0 +1,35 @@
+JHF KR Patch Skill
+Copyright (c) 2026 Team JHF
+https://github.com/Team-JHF-Patch/jhf-kr-patch-skill
+
+This repository is licensed under the MIT License. See LICENSE for the full license text.
+
+Scope and Excluded Materials
+This repository contains only workflow documentation, skill metadata, a read-only structure scanner built on the Python standard library, and repository integrity scripts. It does not distribute game executables, original game assets, save data, third-party binary tools, title-specific memory offsets, decryption keys, or copyrighted translations.
+
+Third-Party Tools and References
+External open-source tools, reverse-engineering suites, and engine utilities referenced in the documentation or scanner output (such as Ghidra, engine extractors, and archive utilities) are not bundled with this repository. Each external tool remains subject to its own copyright and license terms. Users are responsible for reviewing the license and security posture of any external tool before downloading or running it.
+
+Trademarks and Non-Affiliation
+Product names, game engine names, platform names, and agent harness names mentioned in this repository are trademarks or registered trademarks of their respective owners. This project is independent and is not affiliated with, endorsed by, or sponsored by any of those rights holders.
+
+Copyrighted Works and DRM Boundary
+This repository does not support DRM circumvention, copy-protection removal, or unauthorized distribution of copyrighted game files. Users are solely responsible for ensuring that any localization patch, tool, or derivative work created using these procedures complies with applicable laws and rights holder terms.
+
+---
+
+JHF KR Patch Skill 고지 사항
+
+이 저장소는 MIT 라이선스를 따릅니다. 라이선스 전문은 LICENSE 파일에 있습니다.
+
+포함 범위와 미포함 대상
+이 저장소는 한국어 패치 작업 절차 문서, 스킬 메타데이터, Python 표준 라이브러리 기반 읽기 전용 구조 스캐너, 저장소 검증 스크립트만 포함합니다. 게임 실행 파일, 원본 게임 리소스, 세이브 데이터, 외부 바이너리 도구, 특정 타이틀의 오프셋이나 복호화 키, 저작권이 있는 번역문은 포함하지 않습니다.
+
+외부 도구와 참조 프로젝트
+문서와 스캐너 출력에서 언급하는 외부 오픈소스 도구(Ghidra, 엔진별 추출기, 압축 해제 도구 등)는 이 저장소에 동봉되지 않습니다. 각 도구의 저작권과 라이선스는 원저작자에게 있으며, 외부 도구를 내려받거나 실행하기 전에 해당 저장소의 라이선스와 보안 조건을 직접 확인해야 합니다.
+
+상표와 비제휴 고지
+이 저장소에 언급된 제품명, 게임 엔진명, 플랫폼명, 에이전트 하네스명은 각 권리자의 자산입니다. 이 프로젝트는 해당 권리자와 공식 제휴, 후원 또는 승인 관계가 없습니다.
+
+저작물과 DRM 경계
+이 저장소는 DRM 우회, 복사 방지 해제, 저작권이 있는 게임 원본 파일의 무단 배포를 지원하지 않습니다. 이 절차와 스크립트를 활용해 제작한 패치나 도구의 적법한 이용과 배포 책임은 사용자에게 있습니다.

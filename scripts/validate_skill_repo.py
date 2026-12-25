@@ -35,7 +35,7 @@ MANIFEST_PATHS = (
 )
 
 TEXT_SUFFIXES = {".md", ".py", ".json", ".yaml", ".yml", ".toml", ".txt"}
-TEXT_FILENAMES = {".gitignore", ".gitattributes", "LICENSE"}
+TEXT_FILENAMES = {".gitignore", ".gitattributes", "LICENSE", "NOTICE"}
 BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".woff", ".woff2"}
 FALLBACK_IGNORE_PARTS = {
     ".git",

@@ -101,7 +101,7 @@ Codex 플러그인 메타데이터는 `.codex-plugin/plugin.json`을, Claude Cod
 
 버그 제보와 개선 제안은 [GitHub Issues](https://github.com/Team-JHF-Patch/jhf-kr-patch-skill/issues)로 받습니다.
 
-이 저장소는 [MIT 라이선스](LICENSE)를 따릅니다.
+이 저장소는 [MIT 라이선스](LICENSE)를 따릅니다. 외부 도구 라이선스, 상표, 저작물 및 DRM 경계에 관한 고지는 [NOTICE](NOTICE)에서 확인할 수 있습니다.
 
 [release-shield]: https://img.shields.io/github/v/release/Team-JHF-Patch/jhf-kr-patch-skill?style=flat-square&color=5B5BD6
 [release-url]: https://github.com/Team-JHF-Patch/jhf-kr-patch-skill/releases
