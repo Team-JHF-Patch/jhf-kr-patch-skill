@@ -32,7 +32,7 @@ description: >-
 
 ```text
 [JHF KR Patch Guide] <title>
-현재 단계: Phase N/8 (<단계명> | <Stage>) / 예산 모드: <translation_budget_mode>
+현재 단계: Phase N/8 (<단계명> | <Stage>) / 활성 트랙: <active_track> / 예산 모드: <translation_budget_mode>
 진행 상태: 완료 [..] / 진행 [..] / 건너뜀 [..] / 병행 가능 [..]
 최근 결정: D-001 <요약> (없으면 none)
 미검증 가설: H-001 (user 우선) <요약> (없으면 none)
@@ -43,15 +43,15 @@ Exit Gate: <통과 조건>
 
 ## 실행 절차 (0~6단계)
 
-0. **초기 식별**: `<dev_root>`나 `<title>`이 없으면 `<dev_root>`, `<title>`, 선택 `<game_root>`/`<artifact_dir>`, 웹 리서치 허용(`batch` 추천)만 1회 묻는다.
+0. **초기 식별**: `<dev_root>`나 `<title>`이 없으면 `<dev_root>`, `<title>`, 선택 `<game_root>`/`<artifact_dir>`, 웹 리서치 허용(`batch` 추천)만 1회 묻고, 중도 도입·방향 미지정 시 선호 트랙(`분석 먼저` | `번역 먼저` | `병행`)도 함께 확인한다.
 1. **상태 점검**: 기본 stdout, 파일 저장 시 `--out <artifact_dir>/reports/<title>_guide_inspection.json`(stdout 1줄 요약). 알려진 `--game-root`·별도 `--artifact-dir`은 반드시 함께 전달한다.
    ```text
    python -X utf8 <skill_dir>/scripts/inspect_patch_state.py --dev-root <dev_root> --title <title>
    ```
 2. **경고 구분 처리**: 차단 경고(`in_place_game_root_overlap`, `artifact_in_game_root`, `incomplete_scan_report`, `malformed_report_json`, `malformed_guide_state`)는 먼저 해소한다. 지속 주의(`protector_signals_present`)는 DRM 보존 범위 확인·기록 후 진행한다.
 3. **온디맨드 열람**: `recommended_references` 중 현재 질문에 필요한 1~2개 섹션만 읽는다(16개 목록 정본: `../jhf-kr-patch/SKILL.md`).
-4. **인터뷰·우선 검증**: `pending_priority_user_hypotheses`가 있으면 우선 검증 계획을 잡고 열린 독립 질문만 묻는다.
-5. **스캐폴딩·위임**: `<dev_root>` 문서를 갱신한다(부재 시 `../jhf-kr-patch/templates/guide-state.md` 복사). Phase 3A 정적 스캐폴딩 뒤 3B 런타임 분석은 위임하고, 추출 완료 시 트랙 B(`jhf-kr-patch-localize`) 병행을 안내한다.
+4. **인터뷰·우선 검증**: `pending_priority_user_hypotheses`가 있으면 우선 검증 계획을 잡고 열린 독립 질문만 묻는다. 방향 미확정(초기·중도 도입·기존 워크북 보유)이면 한쪽으로 자동 진입하지 않고 **"분석(`jhf-kr-patch-analyze`) 먼저 vs 번역(`jhf-kr-patch-localize`) 먼저 vs 병행"**을 물어 `Decision Log`와 `active_track`에 기록한다.
+5. **스캐폴딩·위임**: `<dev_root>` 문서를 갱신한다(부재 시 `../jhf-kr-patch/templates/guide-state.md` 복사). 추출본·워크북 없이 "번역 먼저"를 고르면 외부 추출본 제공 또는 최소 `Phase 1~3A`(`jhf-kr-patch-analyze`) 선행 후 `jhf-kr-patch-localize` 전환 경로를 안내한다. `3A` 완료 직후에도 `3B` 계속 vs 번역 전환 vs 병행을 다시 물어 라우팅한다.
 6. **Exit Gate·동기화**: 실측으로만 `done` 기록(`runtime_visible` 자동 승격 금지). 합의된 `skipped`는 하드 경고 우회·proof 완료가 아니다. 세 문서 플러시 후 다음 Phase 진입을 묻는다(자동 진입 금지).
 
 ## 실전 8단계 및 2-트랙 매트릭스
@@ -60,7 +60,7 @@ Exit Gate: <통과 조건>
 | --- | --- | --- | --- |
 | 1. 환경·안전 (pre) | 루트 분리, 백업처, 순정, 비추적·DRM | `jhf-kr-patch-guide` | 비중첩, `source_lock`, readiness |
 | 2. 스캔·리서치 (pre) | 스캔, 웹 허용, OSS 동의, `runtime_target` | `game-engine-structure-scan`, `game-engine-deep-research` | 완전 스캔, OSS 평가, 프로필 |
-| 3. 3A 정적 / 3B 런타임 (pre) | static-first 범위, no-op, 3B 위임 여부 | 3A 스캐폴딩 후 3B 모델·사용자 위임 | 3A 추출 확인(트랙 B 해금), 3B 리팩/추적 |
+| 3. 3A 정적 / 3B 런타임 (pre) | static-first 범위, no-op, 3B 위임 여부 | `jhf-kr-patch-analyze` (3A 스캐폴딩 후 3B 위임) | 3A 추출 확인(트랙 B 해금), 3B 리팩/추적 |
 | 4. 캐논·워크북·CLI (0~1) | 정본 단일화, 용어 정책, CLI 골격 | `jhf-kr-patch-localize` (병행 가능) | 정책, 워크북, shape, `suite_manifest`, CLI |
 | 5. 번역·윤문·승격 (1) | 예산 모드(`no-grow`), 배치, 사람 검수 | `jhf-kr-patch-localize` (병행 가능) | `draft`->사람 `reviewed`, `preflight` |
 | 6. 적용·빌드·런처 (2~4) | 폰트, 런처/복원, 훅 필요성, 채널 | `jhf-kr-patch` (합류) | `font_coverage`, 런처, 봉인 빌드·배포 |
@@ -69,7 +69,7 @@ Exit Gate: <통과 조건>
 
 ## 위임·조기 착수·모드 전환·재개
 
-- **3A -> 3B 위임 및 재합류**: 3A 정적 스캐폴딩(Ghidra 시드·컨테이너·인코딩) 후 3B 런타임 대사 호출 구조 분석은 인터뷰를 쉬고 위임한다. 정리 후 `inspect_patch_state.py` 재실행으로 Phase 4~8에 재합류한다.
+- **양방향 전환 (`jhf-kr-patch-analyze` <-> `jhf-kr-patch-localize`)**: `3A` 정적 스캐폴딩 후 `3B` 런타임 분석은 인터뷰를 쉬고 위임하거나 번역으로 전환한다. 번역 중 기술 쟁점이 쌓이면 `jhf-kr-patch-analyze`로 전환하고, 어느 방향이든 세 문서 플러시 후 복귀 시 `inspect_patch_state.py` 재실행으로 차이를 먼저 확인한다.
 - **가이드 -> 직행 이탈**: 중단 요청 시 `guide_state` -> `master_status` -> `session_boot` 저장 후 `jhf-kr-patch`로 넘긴다. 동의·안전 경계는 유지된다.
 - **직행 -> 가이드 복귀**: 점검기 재실행으로 디스크와 문서 차이를 먼저 보고하고, 기답 질문은 생략한다.
 - **컨텍스트 관리**: 원시 출력은 `<artifact_dir>/reports/`에 두고 대화에는 경로·해시·결론만 남긴다. 단계 전환·장기 서브목표·연속 실패 시 세 문서를 플러시하고 지원 하네스에서 `/compact` 또는 새 세션을 권고한다(사용자 선택). 정본: `../jhf-kr-patch/references/workspace-and-path-contract.md`.

@@ -19,6 +19,7 @@ updated: YYYY-MM-DD
 - `next_phase`: `2`
 - `next_human_gate`: `<none|gate 설명>`
 - `recommended_skill`: `jhf-kr-patch-guide`
+- `active_track`: `undecided` (`undecided|analyze|localize|parallel|converged`)
 - `last_inspection_report`: `artifact:reports/<title>_guide_inspection.json`
 - `translation_budget_mode`: `not_ready` (`not_ready|original_span_no_grow|profile_verified_budget`)
 - `parallel_tracks`: `[]`
@@ -29,7 +30,7 @@ updated: YYYY-MM-DD
 | --- | --- | --- | --- | --- | --- |
 | 1 | 환경·경로·안전 | pre-Stage | pending | | 루트 비중첩, `source_lock`, 순정 봉인 또는 미확인 명시, readiness 확인 |
 | 2 | 구조 스캔·OSS 리서치·트리아지 | pre-Stage | pending | | 스캔 완료(`coverage.complete=true`), OSS 1차 평가, `<title>_profile.json` |
-| 3 | 3A 정적·추출 / 3B 런타임 위임 | pre-Stage | pending | | 3A 추출·no-op 확인(완료 시 트랙 B 해금), 3B 호출 구조는 모델·사용자 위임 |
+| 3 | 3A 정적·추출 / 3B 런타임 위임 | pre-Stage | pending | | `jhf-kr-patch-analyze` 3A 추출·no-op 확인(완료 시 트랙 B 해금), 3B 호출 구조는 모델·사용자 위임 |
 | 4 | 캐논·워크북 생성·CLI 골격 | Stage 0~1 | pending | | `term_priority_policy.md`, 워크북, shape 리포트, `suite_manifest.json`, CLI 골격 |
 | 5 | 번역 채우기·윤문·검수·승격 | Stage 1 | pending | | `jhf-kr-patch-localize` 기준 `draft`->사람 `reviewed`, `preflight`(미해명 시 `no-grow`) |
 | 6 | 인게임 적용·빌드 (폰트·런처·훅) | Stage 2~4 | pending | | `font_coverage`, 런처, `build_plan`, `source_provenance`, 격리 배포 검증 |

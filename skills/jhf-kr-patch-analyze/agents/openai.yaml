@@ -1,0 +1,4 @@
+interface:
+  display_name: "JHF KR Patch Analyze"
+  short_description: "Engine scan, Ghidra static, runtime trace, and tech-handoff analysis skill"
+  default_prompt: "Use $jhf-kr-patch-analyze to run engine structure analysis, coordinate OSS unpack trials, scaffold Ghidra static extraction, delegate runtime tracing, or resolve technical blockers handed off from translation."

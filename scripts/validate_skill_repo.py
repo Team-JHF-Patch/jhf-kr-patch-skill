@@ -24,6 +24,7 @@ EXPECTED_SKILLS = (
     "game-engine-deep-research",
     "game-engine-structure-scan",
     "jhf-kr-patch",
+    "jhf-kr-patch-analyze",
     "jhf-kr-patch-guide",
     "jhf-kr-patch-localize",
 )

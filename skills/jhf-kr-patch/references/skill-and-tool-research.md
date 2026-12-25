@@ -17,7 +17,7 @@
 
 외부 검색 전에 현재 환경에 이미 확보된 스킬과 도구를 역할 기준으로 점검한다.
 
-- 핵심·보조 역할 스킬: 본 번들(`jhf-kr-patch`, `jhf-kr-patch-guide`, `jhf-kr-patch-localize`, `game-engine-structure-scan`, `game-engine-deep-research`) 및 현재 환경에 설치된 정적 분석(Ghidra)·역공학 워크플로·명세 추출 계열 스킬.
+- 핵심·보조 역할 스킬: 본 번들(`jhf-kr-patch`, `jhf-kr-patch-guide`, `jhf-kr-patch-analyze`, `jhf-kr-patch-localize`, `game-engine-structure-scan`, `game-engine-deep-research`) 및 현재 환경에 설치된 정적 분석(Ghidra)·역공학 워크플로·명세 추출 계열 스킬.
 - 기존 tooling: `tooling/scripts/`, `tooling/tests/`, 기존 CLI 패키지.
 - 인접 타이틀 경험은 `engine-triage-and-profile.md`의 알고리즘 vs 인스턴스 분리 기준으로 `strong_hypothesis`/`weak_hypothesis` 후보로만 참고한다.
 

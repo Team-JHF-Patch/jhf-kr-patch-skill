@@ -61,9 +61,8 @@ description: >-
 - **기존 번역 판정**: legacy Korean은 `keep` | `revise` | `reject` | `reference_only` 중 하나로 판정한다.
 - **정본 승격**: 정본↔CSV `0-diff` parity를 확인하고 단일 CLI 3단계(`preflight -> prepare-promotion -> promote`)로 반영한다. 외부 리뷰 도구는 `review-contract` JSON 경계를 통해서만 연동한다.
 
-## 정본 레퍼런스 및 세션 플러시
+## 분석 전환 핸드오프 및 세션 플러시
 
-- 캐논·품질 정본: `../jhf-kr-patch/references/canon-and-translation-quality.md`
-- 워크북·원자적 IO·승격 정본: `../jhf-kr-patch/references/workbook-and-promotion.md`
-- 인코딩·바이트 예산·글리프 정본: `../jhf-kr-patch/references/encoding-and-font-analysis.md`
-- 배치 종료·세션 중단 시에는 열린 `needs_context`, `needs_canon`, `needs_budget` 건수와 `translation_budget_mode`, 다음 batch 범위를 `<title>_guide_state.md`(사용 시), `<title>_master_status.md`, `session_boot.md`에 플러시한다.
+- **분석 전환(`-> jhf-kr-patch-analyze`)**: `needs_budget`(growth·호출 구조), `needs_context`(화자·분기 ID 출처), 미확인·복원 불가 제어코드, `needs_glyph_registry`(폰트 슬롯·폭)가 쌓이면 아래 플러시 후 `jhf-kr-patch-analyze`로 넘긴다. 분석 완료 후 `<title>_profile.json`과 `translation_budget_mode`를 다시 읽어 해당 행만 재평가한다.
+- **플러시**: 배치 종료·전환·중단 전 열린 `needs_context`/`needs_canon`/`needs_budget` 건수, 대표 `stable_id`, `translation_budget_mode`, 다음 batch 범위를 `<title>_guide_state.md`(사용 시), `<title>_master_status.md`, `session_boot.md`에 기록한다.
+- **레퍼런스**: `../jhf-kr-patch/references/canon-and-translation-quality.md`, `../jhf-kr-patch/references/workbook-and-promotion.md`, `../jhf-kr-patch/references/encoding-and-font-analysis.md`.

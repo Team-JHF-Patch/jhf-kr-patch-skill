@@ -54,18 +54,19 @@ PC와 레거시 게임의 한국어 패치를 진행할 때 반복되는 엔진 
 | 스킬 | 역할 |
 | --- | --- |
 | `jhf-kr-patch` | 메인 진입점입니다. 경로 비의존 규칙, 분석 원칙, 안전 게이트, 16개 레퍼런스 라우팅, 2-트랙 병행 전환을 안내합니다. |
-| `jhf-kr-patch-guide` | 대화형 단계별 가이드입니다. 동봉 상태 점검기(`skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py`)로 현재 산출물과 2-트랙 상태를 읽기 전용 점검하고, 열린 결정만 라운드별로 인터뷰해 상태 문서와 스캐폴딩을 갱신합니다. |
+| `jhf-kr-patch-guide` | 대화형 단계별 가이드입니다. 동봉 상태 점검기(`skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py`)로 현재 산출물과 2-트랙 상태를 읽기 전용 점검하고, 분석 먼저·번역 먼저 선택과 열린 결정만 라운드별로 인터뷰해 상태 문서와 스캐폴딩을 갱신합니다. |
+| `jhf-kr-patch-analyze` | 분석 트랙 전용 스킬입니다. 번역 캐논·윤문 문맥을 분리한 채 구조 스캔·OSS 1차 해제 조율, Ghidra 정적 분석·컨테이너·인코딩 스캐폴딩, 런타임 대사 호출 구조 위임, 번역 트랙에서 올라온 기술 쟁점 해소를 전담합니다. |
 | `jhf-kr-patch-localize` | 번역 트랙 전용 정책 스킬입니다. Ghidra·런처 문맥을 분리한 채 고유명사·인물 관계 수집으로 캐논을 생성하고 인물 간 관계와 말투를 대화형으로 다듬으며, 용어 정책, 제어코드 무결성, 원본 바이트 제약(`no-grow`)과 사람 검수 권위 규칙을 적용합니다. |
 | `game-engine-structure-scan` | 동봉 스캐너(`skills/game-engine-structure-scan/scripts/scan_game_structure.py`)로 게임 폴더를 읽기 전용으로 훑어 PE, 패커·프로텍터, 엔진 30종과 미들웨어 5종 시그니처, 컨테이너와 압축 형식을 감지하고 JSON 리포트를 만듭니다. |
 | `game-engine-deep-research` | 감지된 기성·레트로 엔진이나 실행 가능한 알려진 압축·패커·미들웨어에 대해 사전 감사와 사용자 동의 아래 외부 OSS 도구로 1차 추출과 해제를 시도합니다. |
 
 ## 작업 흐름
 
-1. 신규 착수나 현재 위치 확인이 필요하면 `jhf-kr-patch-guide`로 산출물 상태를 점검하고 결정·가설·동의를 기록하며 스캐폴딩을 시작합니다.
-2. `game-engine-structure-scan`으로 게임 폴더를 읽기 전용 스캔해 실행 파일, 패킹 여부, 엔진 후보, 컨테이너 구조를 정리합니다.
-3. 기성 엔진이나 알려진 포맷이 잡히면 `game-engine-deep-research`에서 외부 OSS 도구를 사전 감사하고 사용자 동의를 받아 1차 추출을 시도합니다.
-4. 자체 엔진이거나 미해결 구조가 남으면 Ghidra 정적 분석·추출(Phase 3A)까지 스캐폴딩하고, 프로젝트별 차이가 큰 런타임 대사 호출 구조 분석(Phase 3B)은 모델·사용자 판단에 위임합니다.
-5. 정적 추출이 완료되면 3B와 병행해 `jhf-kr-patch-localize`로 캐논·워크북 생성(Phase 4)과 번역 채우기·윤문·검수(Phase 5, 호출 구조 미해명 시 원본 글자수·바이트 제약 내)를 진행하고, 이후 인게임 적용·빌드(런처 포함, Phase 6) -> 안정화(Phase 7) -> 릴리즈(Phase 8)로 합류합니다.
+1. 신규 착수나 현재 위치 확인 시 `jhf-kr-patch-guide`로 산출물 상태를 점검하고, 진입점이나 `3A` 분기점에서 **분석 먼저(`jhf-kr-patch-analyze`) / 번역 먼저(`jhf-kr-patch-localize`) / 병행**을 물어 라우팅합니다.
+2. 분석 트랙(`jhf-kr-patch-analyze`)은 `game-engine-structure-scan`으로 게임 폴더를 읽기 전용 스캔해 실행 파일, 패킹 여부, 엔진 후보, 컨테이너 구조를 정리하고, `oss_unpack_candidates`가 잡히면 `game-engine-deep-research`로 외부 OSS 도구를 사전 감사·별도 동의 아래 1차 추출합니다.
+3. 자체 엔진이나 미해결 구조가 남으면 Ghidra 정적 분석·추출(Phase 3A)까지 스캐폴딩하고, 프로젝트별 차이가 큰 런타임 대사 호출 구조 분석(Phase 3B)은 모델·사용자 판단에 위임합니다.
+4. 추출본·워크북이 준비되면(또는 `3A` 완료 직후) `jhf-kr-patch-localize`로 캐논·관계/말투·워크북 생성(Phase 4)과 번역 채우기·윤문·검수(Phase 5, 미해명 시 `no-grow`)를 진행하며, 작업 중 바이트 예산·화자 ID·제어코드·글리프 쟁점이 생기면 `jhf-kr-patch-analyze`로 다시 넘기는 양방향 전환을 지원합니다.
+5. 분석과 번역이 준비되면 인게임 적용·빌드(런처 포함, Phase 6) -> 안정화(Phase 7) -> 릴리즈(Phase 8)로 합류합니다.
 
 ## 레퍼런스
 

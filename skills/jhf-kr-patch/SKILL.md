@@ -7,15 +7,14 @@ description: >-
 
 # JHF Korean Patch
 
-PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 진입 1~3A -> 트랙 A 3B || 트랙 B 4~5 -> 합류 6~8) 진입점이다.
+PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 진입 1 -> 분석 트랙 `jhf-kr-patch-analyze` 2~3B || 번역 트랙 `jhf-kr-patch-localize` 4~5 -> 합류 6~8) 진입점이다.
 
 ## 역할과 경계
 
 1. **단계 가이드**: `jhf-kr-patch-guide`로 인터뷰, 결정·동의 문서화, 스캐폴딩을 진행한다.
-2. **단독 감지**: `game-engine-structure-scan`으로 엔진·압축·패커·바이너리를 read-only 감지한다.
-3. **OSS 1차 해제**: `oss_unpack_candidates`는 `game-engine-deep-research`로 1차 언팩 trial을 시도한다.
-4. **번역·윤문 정책**: `jhf-kr-patch-localize`가 Phase 4~5 번역 채우기·윤문·사람 검수 정책을 전담한다.
-5. **분석·파이프라인**: 3B 런타임 호출 구조와 커스텀 파서·훅 구현은 local tooling과 사용자 선택에 위임하고, Phase 6~8 표준 파이프라인을 연결한다.
+2. **분석 트랙**: `jhf-kr-patch-analyze`가 `Phase 2~3B`(엔진 스캔 `game-engine-structure-scan`, OSS 1차 해제 `game-engine-deep-research`, Ghidra 정적·컨테이너 스캐폴딩, 번역 측 기술 쟁점 해소)를 전담한다.
+3. **번역 트랙**: `jhf-kr-patch-localize`가 `Phase 4~5` 캐논·관계/말투, 워크북 번역 채우기, 윤문, 사람 검수 정책을 전담한다.
+4. **런타임 위임·합류 파이프라인**: `3B` 런타임 호출 구조와 커스텀 파서·훅 구현은 local tooling과 사용자 선택에 위임하고, `Phase 6~8` 표준 파이프라인을 연결한다.
 
 ## 경로 비의존 규칙
 
@@ -58,7 +57,8 @@ PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 진입 1~3A -> �
 
 ## 호출 시 동작 방식
 
-- **모드 선택·양방향 전환**: 단계 안내·결정 문서화는 `jhf-kr-patch-guide`, 번역 채우기·윤문·검수 전담은 `jhf-kr-patch-localize`로 라우팅한다. 직행 요청 시 가이드를 재권고하지 않되, `<title>_guide_state.md`가 있으면 먼저 읽고 바뀐 항목만 갱신한다. 3A 추출 완료 시 3B(위임)와 Phase 4~5(미해명 시 `no-grow`)를 병행할 수 있다. 가이드 이탈은 플러시 후 직행, 복귀는 점검기 재실행으로 차이를 먼저 보고한다.
+- **우선 트랙 질문·라우팅**: 방향이 미지정이면 디스크 상태(`inspect_patch_state.py` 또는 `session_boot.md`·`guide_state`)를 먼저 확인하고, 차단 경고가 없으면 **"분석 먼저(`jhf-kr-patch-analyze`) / 번역 먼저(`jhf-kr-patch-localize`) / 단계 가이드(`jhf-kr-patch-guide`)"**를 물어 라우팅한다. 추출본·워크북이 없을 때 "번역 먼저"를 고르면 기존 추출본·워크북 경로 제공 시 즉시 `jhf-kr-patch-localize`(`original_span_no_grow`)로, 없으면 최소 정적 추출(`Phase 1~3A`, `jhf-kr-patch-analyze`) 선행 후 바로 `jhf-kr-patch-localize`로 전환한다.
+- **양방향 전환**: 분석->번역(`3A` 완료·작업 전환)과 번역->분석(`needs_budget`/`needs_context`/미확인 제어코드/`needs_glyph_registry`) 시 상태 문서 3종과 `<title>_profile.json`을 플러시하고 상대 스킬(`jhf-kr-patch-analyze` <-> `jhf-kr-patch-localize`)로 넘긴다. 직행 요청 시 가이드를 재권고하지 않되, `<title>_guide_state.md`가 있으면 먼저 읽고 바뀐 항목만 갱신한다. 가이드 이탈은 플러시 후 직행, 복귀는 점검기 재실행으로 차이를 먼저 보고한다.
 - **공통 규칙**:
   - 사용자 구조 가설은 안전 게이트 안에서 우선 검증하고, 기각·실패 시 `negative_evidence` 기록 후 새 가설로 재분석한다(무근거 2회 연속 실패 시 중단, `references/evidence-and-safety-gates.md`).
   - 커스텀 구현 전 기존 도구·명세를 먼저 조사한다(웹은 허용 범위 내, `references/skill-and-tool-research.md`).

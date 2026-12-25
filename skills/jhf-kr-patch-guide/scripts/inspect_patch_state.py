@@ -93,7 +93,7 @@ PHASE_REFERENCES: dict[int, list[str]] = {
 PHASE_SKILLS: dict[int, str] = {
     1: "jhf-kr-patch-guide",
     2: "game-engine-structure-scan",
-    3: "jhf-kr-patch",
+    3: "jhf-kr-patch-analyze",
     4: "jhf-kr-patch-localize",
     5: "jhf-kr-patch-localize",
     6: "jhf-kr-patch",
@@ -1295,16 +1295,18 @@ def inspect_project(
     }
 
     # Derive two-track summary and translation budget mode without altering proof gates.
+    # Allow early localization when static extraction is ready or an existing workbook is already present.
+    localization_ready = static_extraction_ready or has_workbooks
     if phase_states[2]["status"] == "done":
         translation_budget_mode = "profile_verified_budget"
-    elif static_extraction_ready:
+    elif localization_ready:
         translation_budget_mode = "original_span_no_grow"
     else:
         translation_budget_mode = "not_ready"
 
     parallel_tracks = (
         ["phase_4_early_canon_workbook", "phase_5_parallel_translation_no_grow"]
-        if (static_extraction_ready and phase_states[2]["status"] != "done")
+        if (localization_ready and phase_states[2]["status"] != "done" and not overlap and not artifact_overlap)
         else []
     )
 
@@ -1325,7 +1327,7 @@ def inspect_project(
         loc_track_status = "done"
     elif any(s in ("done", "in_progress") for s in loc_statuses):
         loc_track_status = "in_progress"
-    elif static_extraction_ready:
+    elif localization_ready:
         loc_track_status = "eligible"
     else:
         loc_track_status = "locked"
@@ -1335,11 +1337,12 @@ def inspect_project(
             "status": tech_track_status,
             "static_extraction_ready": static_extraction_ready,
             "runtime_analysis_delegated": static_extraction_ready and phase_states[2]["status"] != "done",
+            "recommended_skill": "jhf-kr-patch-analyze",
             "phases": [1, 2, 3, 6, 7],
         },
         "localization_track": {
             "status": loc_track_status,
-            "early_entry_allowed": static_extraction_ready,
+            "early_entry_allowed": localization_ready,
             "budget_mode": translation_budget_mode,
             "recommended_skill": "jhf-kr-patch-localize",
             "phases": [4, 5],
@@ -1559,6 +1562,7 @@ def run_self_tests() -> int:
         _check(r6["phase_states"][1]["status"] == "done", "case 6 phase 2 done")
         _check("protector_signals_present" in r6["advisory_warnings"], "case 6 advisory warning")
         _check(r6["recommended_phase"] == 3, "case 6 phase 3")
+        _check(r6["recommended_skill"] == "jhf-kr-patch-analyze", "case 6 analyze skill")
 
         # 7. Phase 3 complete -> Phase 4
         dev7, art7, game7 = base / "c7_dev", base / "c7_art", base / "c7_game"
@@ -1983,6 +1987,11 @@ def run_self_tests() -> int:
         _write_json(art20 / f"reports/{title}_container_contract_report.json", _ok_report(title))
         r20 = inspect_project(dev20, title, art20, game20)
         _check(r20["recommended_phase"] == 3, "case 20 keeps phase 3")
+        _check(r20["recommended_skill"] == "jhf-kr-patch-analyze", "case 20 analyze skill")
+        _check(
+            r20["tracks"]["tech_track"]["recommended_skill"] == "jhf-kr-patch-analyze",
+            "case 20 tech track skill",
+        )
         _check(r20["translation_budget_mode"] == "original_span_no_grow", "case 20 no-grow budget mode")
         _check(
             r20["parallel_tracks"] == ["phase_4_early_canon_workbook", "phase_5_parallel_translation_no_grow"],
@@ -1996,6 +2005,24 @@ def run_self_tests() -> int:
         _check(r20["tracks"]["tech_track"]["runtime_analysis_delegated"] is True, "case 20 runtime delegated")
         _check(r20["tracks"]["convergence"]["ready"] is False, "case 20 convergence not ready")
         _check(r20["proof_layers"]["extraction"] == "pending", "case 20 extraction still pending")
+
+        # 21. Existing workbooks without container_contract_report unlock no-grow localize unless paths overlap
+        dev21, art21, game21 = base / "c21_dev", base / "c21_art", base / "c21_game"
+        _seed_phase1(dev21, art21, game21, title)
+        _write_text(dev21 / "tooling/localization/workbooks/main.xlsx", "stub\n")
+        r21 = inspect_project(dev21, title, art21, game21)
+        _check(r21["tracks"]["tech_track"]["static_extraction_ready"] is False, "case 21 static still false")
+        _check(r21["tracks"]["localization_track"]["early_entry_allowed"] is True, "case 21 workbook unlocks localize")
+        _check(r21["translation_budget_mode"] == "original_span_no_grow", "case 21 no-grow budget mode")
+        _check(
+            r21["parallel_tracks"] == ["phase_4_early_canon_workbook", "phase_5_parallel_translation_no_grow"],
+            "case 21 parallel tracks unlocked by workbook",
+        )
+        nested_game21 = dev21 / "nested_game"
+        nested_game21.mkdir()
+        r21_overlap = inspect_project(dev21, title, art21, nested_game21)
+        _check(r21_overlap["status"] == "blocked", "case 21 overlap blocked")
+        _check(r21_overlap["parallel_tracks"] == [], "case 21 overlap suppresses parallel tracks")
 
     print("SELFTEST_OK")
     return 0

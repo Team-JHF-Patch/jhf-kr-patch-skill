@@ -40,7 +40,7 @@ git switch -c <type>/<short-slug> upstream/main
 
 - 문서, 스크립트, 매니페스트, 테스트의 모든 경로 예시는 논리 루트(`dev`, `game`, `artifact`, `backup`, `deploy`, 선택 `save`/`temp`)와 검증된 루트 상대 POSIX 경로만 사용합니다.
 - 새 절차 문서는 여러 타이틀에서 반복 검증된 일반 원칙일 때만 추가합니다(`engine-triage-and-profile.md` 승격 기준). 타이틀별 수치, 오프셋, 해시, 키 테이블은 각 게임 프로젝트 저장소에 둡니다.
-- 5개 스킬의 `SKILL.md`는 `8,192B` 이하로 유지하고, 상세 절차는 `skills/jhf-kr-patch/references/` 아래 16개 문서에 배치합니다.
+- 6개 스킬의 `SKILL.md`는 `8,192B` 이하로 유지하고, 상세 절차는 `skills/jhf-kr-patch/references/` 아래 16개 문서에 배치합니다.
 - 레퍼런스 목록이 바뀌면 `SKILL.md`, `README.md`, 매니페스트 3종(`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.codex-plugin/plugin.json`), `scripts/validate_skill_repo.py`, `CHANGELOG.md`를 함께 갱신합니다.
 - 문서·이슈·PR 본문은 한국어 합니다체로 문제, 변경 내용, 검증 근거를 직접 서술합니다. 실행하지 않은 검증이나 과거 결과를 이번 변경의 통과 근거로 적지 않습니다.
 
@@ -63,7 +63,7 @@ python -X utf8 -O skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py --sel
 
 `pre-commit install`은 `.pre-commit-config.yaml`에 따라 `pre-commit`(`scripts/validate_skill_repo.py --strict-tracked`)과 `commit-msg`(`scripts/check_commit_msg.py`) 훅을 함께 등록합니다.
 
-검증기는 경로·시크릿·이메일·사설 IP 누수, 선택적 로컬 비추적 차단 패턴(`.jhf-kr-patch/extra_leak_patterns.txt`), EOF 개행, 5개 스킬의 frontmatter·`openai.yaml`·`SKILL.md` 크기 상한, 상대 링크와 고아 파일, `README.md` 16개 레퍼런스 목록 일치, 매니페스트 3종 정체성, 격리·최적화 모드 동봉 스크립트 2종 `--self-test`를 확인합니다.
+검증기는 경로·시크릿·이메일·사설 IP 누수, 선택적 로컬 비추적 차단 패턴(`.jhf-kr-patch/extra_leak_patterns.txt`), EOF 개행, 6개 스킬의 frontmatter·`openai.yaml`·`SKILL.md` 크기 상한, 상대 링크와 고아 파일, `README.md` 16개 레퍼런스 목록 일치, 매니페스트 3종 정체성, 격리·최적화 모드 동봉 스크립트 2종 `--self-test`를 확인합니다.
 
 매니페스트나 스킬 구조를 바꿨다면 로컬에 해당 도구가 있을 때 아래 호환성 검사도 함께 실행합니다.
 
