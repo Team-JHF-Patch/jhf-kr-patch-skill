@@ -136,7 +136,7 @@
 | 32-bit DOS 익스텐더 | `DOS/4GW`, `DOS/32A`, `PMODE/W`, `CauseWay`, `DJGPP/CWSDPMI` | 스텁 내 `DOS/4GW`, `DOS/32A`, `PMODE/W`, `CauseWay`, `CWSDPMI`/`GO32` | 16비트 real-mode 스텁이 아니라 32비트 protected-mode 본체 오프셋 분리 필요 |
 | 레거시 실행파일 포맷 | `Win16 NE`, `DOS LE`, `OS/2·DOS LX` | 오프셋 60 포인터 위치 `NE` / `LE` / `LX` | 일반 PE와 분리해 `legacy_executables`에 기록 |
 | 고전 설치·압축 | Microsoft `SZDD` / `KWAJ` | `SZDD 88 F0 27 33` / `KWAJ 88 F0 27 D1` (`.ex_`·`.da_` 등) | `libmspack` 계열로 압축 해제 시험 |
-| 고전 압축 아카이브 | `LHA / LZH` | 오프셋 2~7 메서드 태그 `-lh0-`, `-lh1-`, `-lh4-`~`-lh7-`, `-lzs-`, `-lz4-`, `-lz5-` (`.lzh`/`.lha`) | PC-98/일본 DOS 게임에서 빈발, `lhasa` 계열 후보 |
+| 고전 압축 아카이브 | `LHA / LZH` | 오프셋 `2..7` 메서드 태그 `-lh0-`, `-lh1-`, `-lh4-`부터 `-lh7-`, `-lzs-`, `-lz4-`, `-lz5-` (`.lzh`/`.lha`) | PC-98/일본 DOS 게임에서 빈발, `lhasa` 계열 후보 |
 | 고전 설치 아카이브 | Microsoft `CAB` / InstallShield `CAB` | `MSCF 00 00 00 00` / `ISc(` (`.cab`/`.hdr`) | `libmspack` / `unshield` 계열로 추출 시험 |
 | 고전 압축 아카이브 | `ARJ` | `.arj` + 선두 `60 EA` | 확장자 조건 병행으로 2바이트 오탐 방지(`unmapped_known_formats` 표준 아카이브로 기록) |
 

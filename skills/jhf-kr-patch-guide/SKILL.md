@@ -50,7 +50,7 @@ Exit Gate: <통과 조건>
    ```
 2. **경고 구분 처리**: `status`가 `success`가 아니면(`blocked`/`uncertain`: 경로 중첩, 불완전 스캔, 리포트·프로필·상태문서 오류) 먼저 해소한다. 지속 주의(`protector_signals_present`)는 DRM 보존 범위 확인·기록 후 진행한다.
 3. **온디맨드 열람**: `recommended_references` 중 현재 질문에 필요한 1~2개 섹션만 읽는다(16개 목록 정본: `../jhf-kr-patch/SKILL.md`).
-4. **인터뷰·우선 검증**: `pending_priority_user_hypotheses`를 우선 검증하고 열린 독립 질문만 묻는다. `saved_state.active_track`이 미확정이면 **진행 모드(`guide`/`direct`)**와 **우선 트랙(`analyze`/`localize`/`parallel`)**을 분리해 물어 `Decision Log`와 `active_track`에 기록하며, 기확정이면 재질문하지 않는다.
+4. **인터뷰·우선 검증**: `pending_priority_user_hypotheses`를 우선 검증하고 열린 독립 질문만 묻는다. `saved_state.active_track`이 미확정이면 **진행 모드**(`guide`/`direct`)와 **우선 트랙**(`analyze`/`localize`/`parallel`)을 분리해 물어 `Decision Log`와 `active_track`에 기록하며, 기확정이면 재질문하지 않는다.
 5. **스캐폴딩·위임**: `<dev_root>` 문서를 갱신한다(부재 시 `../jhf-kr-patch/templates/guide-state.md` 복사). 추출본·워크북 없이 `localize`를 고르면 외부 추출본 제공 또는 최소 `Phase 1~3A` 선행 후 재질문 없이 `jhf-kr-patch-localize`로 복귀시킨다. `recommended_action`을 따르며 `3A` 완료 시 미확정일 때만 `3B` 계속 vs 번역 전환 vs 병행을 묻는다.
 6. **Exit Gate·동기화**: 실측으로만 `done` 기록(`runtime_visible` 자동 승격 금지). 합의된 `skipped`는 하드 경고 우회·proof 완료가 아니다. 세 문서 플러시 후 다음 Phase 진입을 묻는다(자동 진입 금지).
 

@@ -46,7 +46,7 @@ description: >-
 
 ## 번역 전환 핸드오프 및 세션 플러시
 
-- **`3A` 완료 분기**: `active_track`이 이미 `localize`로 확정돼 있으면 재질문 없이 `jhf-kr-patch-localize`로 복귀한다. 미확정일 때만 **"분석(`3B` 계속) vs 번역(`jhf-kr-patch-localize`, `original_span_no_grow`) 전환 vs 병행"**을 물어 라우팅한다.
+- **`3A` 완료 분기**: `active_track`이 이미 `localize`로 확정돼 있으면 재질문 없이 `jhf-kr-patch-localize`로 복귀한다. 미확정일 때만 "**분석**(`3B` 계속) vs **번역**(`jhf-kr-patch-localize`, `original_span_no_grow`) 전환 vs **병행**"을 물어 라우팅한다.
 - **핸드오프·복귀 플러시**: 번역 전환 또는 기술 쟁점 해소 후 복귀할 때는 `<title>_profile.json`(기술 정본 소유자), `<title>_guide_state.md`(사용 시: `active_track`, `translation_budget_mode`, `Handoff Queue`), `<title>_master_status.md`, `session_boot.md`에 아래 항목을 플러시하고 `jhf-kr-patch-localize`로 넘긴다.
   - 현재 `translation_budget_mode`(`original_span_no_grow` | `profile_verified_budget`)
   - 추출 산출물 논리 경로(`root_kind:rel_path`)와 해시

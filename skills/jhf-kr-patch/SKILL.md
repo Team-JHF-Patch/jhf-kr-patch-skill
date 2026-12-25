@@ -7,7 +7,7 @@ description: >-
 
 # JHF Korean Patch
 
-PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 1 -> 분석 2~3B `jhf-kr-patch-analyze` || 번역 4~5 `jhf-kr-patch-localize` -> 합류 6~8) 진입점이다.
+PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 1 -> 분석 2-3B `jhf-kr-patch-analyze` || 번역 4-5 `jhf-kr-patch-localize` -> 합류 6-8) 진입점이다.
 
 ## 역할과 경계
 
@@ -51,7 +51,7 @@ PC·레거시 게임 한국어 패치의 2-트랙 병행(공통 1 -> 분석 2~3B
 
 ## 호출 시 동작 방식
 
-- **진행 모드·우선 트랙 분리 질문**: 디스크 상태(`inspect_patch_state.py` 또는 `session_boot.md`·`guide_state`)를 먼저 확인하고, 차단 경고가 없으며 미확정이면 **진행 모드(`guide` | `direct`)**와 **우선 트랙(`analyze` | `localize` | `parallel`)**을 분리해 묻는다. 이미 확정된 `active_track`은 재질문하지 않는다. 추출본·워크북 없이 `localize`를 고르면 외부 추출본 제공 시 즉시 `jhf-kr-patch-localize`(`original_span_no_grow`)로, 없으면 최소 `Phase 1~3A` 선행 후 재질문 없이 `jhf-kr-patch-localize`로 복귀한다.
+- **진행 모드·우선 트랙 분리 질문**: 디스크 상태(`inspect_patch_state.py` 또는 `session_boot.md`·`guide_state`)를 먼저 확인하고, 차단 경고가 없으며 미확정이면 **진행 모드**(`guide` | `direct`)와 **우선 트랙**(`analyze` | `localize` | `parallel`)을 분리해 묻는다. 이미 확정된 `active_track`은 재질문하지 않는다. 추출본·워크북 없이 `localize`를 고르면 외부 추출본 제공 시 즉시 `jhf-kr-patch-localize`(`original_span_no_grow`)로, 없으면 최소 `Phase 1~3A` 선행 후 재질문 없이 `jhf-kr-patch-localize`로 복귀한다.
 - **양방향 전환**: 분석<->번역 전환 시 상태 문서 3종(`guide_state` 사용 시, `master_status`, `session_boot.md`)을 플러시하고, `<title>_profile.json`은 `jhf-kr-patch-analyze`가 갱신하며 `jhf-kr-patch-localize`는 요청·재평가 결과를 기록한다. 가이드 이탈은 플러시 후 직행, 복귀는 점검기 재실행으로 차이를 먼저 보고한다.
 - **공통 규칙**:
   - 사용자 구조 가설은 안전 게이트 안에서 우선 검증하고, 기각·실패 시 `negative_evidence` 기록 후 새 가설로 재분석한다(무근거 2회 연속 실패 시 중단, `references/evidence-and-safety-gates.md`).
