@@ -115,7 +115,8 @@ workbook -> sealed artifact -> local apply -> launcher/package
 | `<game_root>` 변경 / 잔여 패치 격리 / 리팩 산출물 적용 | 논리 대상 경로, 원본 SHA-256, 이중 `STOPPED`, stage 결과, rollback, abort 조건 |
 | 외부 도구 설치 · known unpacker 실행 | 공식 출처·커밋 SHA(비-GitHub 공식 배포는 공식 URL+버전+SHA-256), 라이선스, 입력 범위, 원본 read-only 보장, 산출물 경로, 제거 방법 |
 | 외부 에이전트 스킬·플러그인 설치/갱신 | 공식 GitHub 소유자·저장소·생성일·커밋 SHA, 읽기 전용 사전 감사(`skill-and-tool-research.md`) |
-| 네트워크 리서치/다운로드 | 목적, 대상 사이트/후보, 저장 위치 |
+| 읽기 전용 공개 웹 리서치 | 목적, 공개 키워드 한정(비공개 바이너리·추출 텍스트·개인 경로 검색 금지), `approval_span: once \| batch` 허용 가능 |
+| 외부 도구·파일 다운로드 | 공식 출처·버전 확인 후 격리 저장 위치 승인(다운로드 후 SHA-256·내용 감사를 거쳐 설치·실행 별도 승인) |
 | DLL 프록시·런타임 훅·인젝션·실행파일 직접 패치 | 대상 프로세스/모듈, hook 표면, exact byte 범위, 언로드/복구 방법 |
 | Steam/DRM 인접 런타임 실험 | 대상 프로세스·호출 경로, 원본 실행 경로 무훼손 보장, 중단·복원 조건 |
 | 영구 SQLite/FTS KB 생성 | 입력 워크북, 저장 위치, 재생성·삭제 방법 |
@@ -140,6 +141,15 @@ workbook -> sealed artifact -> local apply -> launcher/package
 - `target_logical_paths`, `command_or_action`, `rollback`, `abort_conditions`, `result`
 
 **번역 산출물 라이선스 경계**: 번역 텍스트는 원저작자의 권리가 미치는 2차적저작물일 수 있으며, 원본 게임 자산과 분리해 관리·배포한다. 배포 고지 정본은 `release-and-handoff.md`를 따른다.
+
+## 공통 가설 우선 검증·재분석 및 중단 규칙
+
+가이드 모드와 직행 모드 모두 아래 규칙을 동일하게 적용한다.
+
+- **사용자 가설 우선 검증**: 사용자가 제시한 엔진, 포맷, 압축, 인코딩, 패킹 등 구조 추측은 `confirmed`로 자동 승격하지 않는다. 안전·경로 게이트를 통과한 뒤 해당 범위에서 가장 먼저 검증 가능한 대상으로 삼아 확인하거나 반증한다.
+- **실패·기각 시 재분석 루프**: 가설이 기각(`refuted`/`revised`)되거나 탐침이 실패하면 실패 조건을 `negative_evidence`(시도 상세는 `<title>_attempts.jsonl`, 요약·ID는 상태 문서)에 남기고 동일 조건 재시도를 막는다. 새 실측 근거와 허용 범위 내 공개 리서치로 새 가설(`reanalysis`)을 세워 재분석한다.
+- **도구 오류 분리**: `tooling_failure`는 가설 기각이 아니므로 가설을 `unverified`로 유지하고 환경·도구 오류부터 수정한다.
+- **중단 조건**: 같은 질문에서 새 관측 근거 없이 2회 연속 실패하면 재분석을 멈추고 근거, 기각 조건, 다음 후보와 함께 사용자 판단을 구한다.
 
 ## 다음 단계
 

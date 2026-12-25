@@ -75,11 +75,12 @@ PC와 레거시 게임의 한국어 패치를 진행할 때 반복되는 엔진 
 | 1. 환경·안전 | [`workspace-and-path-contract.md`](skills/jhf-kr-patch/references/workspace-and-path-contract.md), [`evidence-and-safety-gates.md`](skills/jhf-kr-patch/references/evidence-and-safety-gates.md) |
 | 2. 리서치·트리아지 | [`skill-and-tool-research.md`](skills/jhf-kr-patch/references/skill-and-tool-research.md), [`engine-triage-and-profile.md`](skills/jhf-kr-patch/references/engine-triage-and-profile.md) |
 | 3. 기술 분석 | [`ghidra-and-abi-analysis.md`](skills/jhf-kr-patch/references/ghidra-and-abi-analysis.md), [`container-and-repack-analysis.md`](skills/jhf-kr-patch/references/container-and-repack-analysis.md), [`surface-and-runtime-ownership.md`](skills/jhf-kr-patch/references/surface-and-runtime-ownership.md) |
-| 4. 인코딩·폰트 | [`encoding-and-font-analysis.md`](skills/jhf-kr-patch/references/encoding-and-font-analysis.md) |
-| 5. 파이프라인 | [`pipeline-architecture.md`](skills/jhf-kr-patch/references/pipeline-architecture.md), [`report-contracts.md`](skills/jhf-kr-patch/references/report-contracts.md) |
-| 6. 워크북·캐논 | [`workbook-and-promotion.md`](skills/jhf-kr-patch/references/workbook-and-promotion.md), [`canon-and-translation-quality.md`](skills/jhf-kr-patch/references/canon-and-translation-quality.md) |
-| 7. 런처·훅 | [`launcher-and-runtime-hook.md`](skills/jhf-kr-patch/references/launcher-and-runtime-hook.md) |
-| 8. 빌드·배포·릴리즈 | [`build-deploy-and-verify.md`](skills/jhf-kr-patch/references/build-deploy-and-verify.md), [`troubleshooting-and-repair.md`](skills/jhf-kr-patch/references/troubleshooting-and-repair.md), [`release-and-handoff.md`](skills/jhf-kr-patch/references/release-and-handoff.md) |
+| 3·6. 인코딩·폰트 | [`encoding-and-font-analysis.md`](skills/jhf-kr-patch/references/encoding-and-font-analysis.md) |
+| 4. 파이프라인 | [`pipeline-architecture.md`](skills/jhf-kr-patch/references/pipeline-architecture.md), [`report-contracts.md`](skills/jhf-kr-patch/references/report-contracts.md) |
+| 5. 워크북·캐논 | [`workbook-and-promotion.md`](skills/jhf-kr-patch/references/workbook-and-promotion.md), [`canon-and-translation-quality.md`](skills/jhf-kr-patch/references/canon-and-translation-quality.md) |
+| 6. 런처·훅 | [`launcher-and-runtime-hook.md`](skills/jhf-kr-patch/references/launcher-and-runtime-hook.md) |
+| 7. 빌드·배포·안정화 | [`build-deploy-and-verify.md`](skills/jhf-kr-patch/references/build-deploy-and-verify.md), [`troubleshooting-and-repair.md`](skills/jhf-kr-patch/references/troubleshooting-and-repair.md) |
+| 8. 릴리즈·인계 | [`release-and-handoff.md`](skills/jhf-kr-patch/references/release-and-handoff.md) |
 
 ## 유의사항
 

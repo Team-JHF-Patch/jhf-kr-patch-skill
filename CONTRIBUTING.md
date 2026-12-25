@@ -46,9 +46,9 @@ git switch -c <type>/<short-slug> upstream/main
 
 ### 스크립트 규칙
 
-- `skills/game-engine-structure-scan/scripts/scan_game_structure.py`와 저장소 스크립트는 Python 표준 라이브러리만 사용합니다. 외부 패키지를 추가하지 않습니다.
+- 동봉 스크립트 2종(`skills/game-engine-structure-scan/scripts/scan_game_structure.py`, `skills/jhf-kr-patch-guide/scripts/inspect_patch_state.py`)과 저장소 스크립트는 Python 표준 라이브러리만 사용합니다. 외부 패키지를 추가하지 않습니다.
 - 코드 주석, 예외 메시지, 오류 코드는 영문으로 작성합니다. 주석은 코드 동작을 되풀이하지 않고 의도와 제약(`why`)만 적으며, 오류 코드는 `ERR_<DOMAIN>_<REASON>` 형식을 따릅니다.
-- 스캐너의 시그니처나 판정 규칙을 바꾸면 결정적 합성 픽스처를 `--self-test`에 함께 추가합니다.
+- 스캐너의 시그니처나 판정 규칙, 상태 점검기의 파싱이나 판정 규칙을 바꾸면 결정적 합성 픽스처를 해당 스크립트의 `--self-test`에 함께 추가합니다.
 
 ## 실행하고 검사합니다
 

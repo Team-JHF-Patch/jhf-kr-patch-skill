@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only project state inspector for the interactive jhf-kr-patch-guide skill."""
+"""Read-only project state inspector for jhf-kr-patch and jhf-kr-patch-guide."""
 
 from __future__ import annotations
 
@@ -18,6 +18,21 @@ SCHEMA_VERSION = "0.2"
 TITLE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 DECISION_ID_RE = re.compile(r"\b(D-\d{3,})\b")
 HYPOTHESIS_ID_RE = re.compile(r"\b(H-\d{3,})\b")
+PHASE_NUM_RE = re.compile(r"^(?:phase\s*)?([1-8])(?:\b|\.)", re.IGNORECASE)
+OPEN_ITEM_RE = re.compile(r"^(?:\[[ xX]\]\s+)?\*{0,2}((?:Q|D-)\d+)\*{0,2}\s*:\s*(.*)$")
+IGNORED_DIR_ENTRIES = {".gitkeep", ".keep", ".ds_store", "thumbs.db"}
+
+ALLOWED_SCAN_STATUS = {"success", "blocked", "failed", "uncertain", "skipped"}
+ALLOWED_ENGINE_CLASS = {"known_engine", "custom_engine", "unknown"}
+ALLOWED_CONFIDENCE = {"confirmed", "strong_hypothesis", "weak_hypothesis", "unknown"}
+ALLOWED_NEXT_STEP = {
+    "oss_first_unpack_known_engine",
+    "oss_first_unpack_known_format_then_ghidra",
+    "static_first_ghidra_abi",
+    "narrow_rescan_once_then_static_first",
+}
+ALLOWED_DECISION_STATUS = {"confirmed", "revisit", "open", "pending", "superseded"}
+ALLOWED_HYPOTHESIS_STATUS = {"unverified", "confirmed", "revised", "refuted"}
 
 FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
 IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
@@ -107,8 +122,8 @@ def configure_utf8_stdio() -> None:
 def validate_title(title: str) -> str:
     if not title or len(title) > 64:
         raise GuideInspectionError("ERR_GUIDE_TITLE_INVALID", "title length must be between 1 and 64")
-    if title in (".", "..") or title.startswith(("-", ".")):
-        raise GuideInspectionError("ERR_GUIDE_TITLE_INVALID", "title cannot be dot segment or start with '-' or '.'")
+    if title in (".", "..") or ".." in title or title.startswith(("-", ".")):
+        raise GuideInspectionError("ERR_GUIDE_TITLE_INVALID", "title cannot contain '..' or start with '-' or '.'")
     if not TITLE_RE.fullmatch(title):
         raise GuideInspectionError("ERR_GUIDE_TITLE_INVALID", "title contains disallowed characters")
     return title
@@ -149,23 +164,18 @@ def validate_root_dir(raw_path: str, kind: str, must_exist: bool) -> Path:
 
 
 def path_is_same_or_within(child: Path, parent: Path) -> bool:
-    """Compare paths using samefile across parents to block extended/UNC path aliases."""
-    if not parent.exists():
-        try:
-            child.resolve(strict=False).relative_to(parent.resolve(strict=False))
-            return True
-        except ValueError:
-            return False
+    """Compare resolved probe paths via samefile to block extended/UNC aliases without cwd false positives."""
     parent_res = parent.resolve(strict=False)
     probe = child.resolve(strict=False)
-    for cand in (child, probe, *child.parents, *probe.parents):
-        if not cand.exists():
-            continue
-        try:
-            if os.path.samefile(cand, parent_res):
-                return True
-        except OSError:
-            continue
+    if parent_res.exists():
+        for cand in (probe, *probe.parents):
+            if not cand.exists():
+                continue
+            try:
+                if os.path.samefile(cand, parent_res):
+                    return True
+            except OSError:
+                continue
     try:
         probe.relative_to(parent_res)
         return True
@@ -180,15 +190,36 @@ def ensure_out_outside_game_root(out_path: Path, game_root: Path | None) -> None
         raise GuideInspectionError("ERR_GUIDE_OUT_IN_GAME_ROOT", "output path must not reside inside game root")
 
 
+def _reject_nonstandard_json(token: str) -> Any:
+    raise ValueError(f"non-standard JSON constant rejected: {token}")
+
+
 def write_report_atomic(out_path: Path, payload: dict[str, Any]) -> None:
-    """Write report via temp file + os.replace so hardlink targets cannot be mutated in place."""
+    """Write report via temp file + os.replace; refuse overwriting unrelated existing files."""
     if is_reparse_path(out_path):
         raise GuideInspectionError("ERR_GUIDE_OUT_SYMLINK", "output path must not be a symlink or junction")
+    if out_path.exists():
+        if not out_path.is_file():
+            raise GuideInspectionError("ERR_GUIDE_OUT_NOT_FILE", "output path exists and is not a regular file")
+        try:
+            existing_raw = out_path.read_text(encoding="utf-8")
+            existing_obj = json.loads(existing_raw, parse_constant=_reject_nonstandard_json)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
+            raise GuideInspectionError(
+                "ERR_GUIDE_OUT_REFUSE_OVERWRITE",
+                f"refusing to overwrite non-JSON or unreadable file ({type(exc).__name__})",
+            ) from exc
+        if not isinstance(existing_obj, dict) or existing_obj.get("report_type") != REPORT_TYPE:
+            raise GuideInspectionError(
+                "ERR_GUIDE_OUT_REFUSE_OVERWRITE",
+                "refusing to overwrite existing file with different report_type",
+            )
+
     parent = out_path.parent
-    parent.mkdir(parents=True, exist_ok=True)
     data = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     tmp_name: str | None = None
     try:
+        parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(
             mode="wb",
             prefix=".guide_inspect_",
@@ -238,12 +269,15 @@ def rel_exists_file(root: Path, rel_path: str) -> bool:
 
 
 def rel_dir_nonempty(root: Path, rel_path: str) -> bool:
+    """Return True only if directory contains at least one non-placeholder, non-reparse entry."""
     resolved = safe_resolve_child(root, rel_path)
     if resolved is None or not resolved.is_dir():
         return False
     try:
         with os.scandir(resolved) as it:
             for entry in it:
+                if entry.name.lower() in IGNORED_DIR_ENTRIES:
+                    continue
                 if is_reparse_path(Path(entry.path)):
                     continue
                 return True
@@ -284,14 +318,14 @@ def read_json_safe(
     rel_path: str,
     warnings: list[str],
 ) -> tuple[bool, dict[str, Any] | None, bool]:
-    """Return (exists, parsed_dict, malformed)."""
+    """Return (exists, parsed_dict, malformed) while rejecting NaN/Infinity and extreme nesting."""
     resolved = safe_resolve_child(root, rel_path)
     if resolved is None or not resolved.is_file():
         return False, None, False
     try:
         raw = resolved.read_text(encoding="utf-8")
-        obj = json.loads(raw)
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        obj = json.loads(raw, parse_constant=_reject_nonstandard_json)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError):
         warnings.append(f"malformed_report_json:{root_kind}:{rel_path}")
         return True, None, True
     if not isinstance(obj, dict):
@@ -300,80 +334,279 @@ def read_json_safe(
     return True, obj, False
 
 
-def parse_guide_state_md(dev_root: Path, rel_path: str) -> tuple[list[str], list[str], list[int], list[str]]:
-    """Extract decisions, open items, skipped phases, and unverified hypotheses from guide_state markdown."""
+def evaluate_struct_json(
+    root: Path,
+    root_kind: str,
+    rel_path: str,
+    warnings: list[str],
+) -> dict[str, Any]:
+    """Validate structural JSON files (must exist, parse as dict, and be non-empty)."""
+    exists, obj, bad = read_json_safe(root, root_kind, rel_path, warnings)
+    if not exists:
+        return {"exists": False, "valid": False, "needs_review": False, "obj": None}
+    if bad or obj is None:
+        return {"exists": True, "valid": False, "needs_review": True, "obj": None}
+    if len(obj) == 0:
+        warnings.append(f"empty_json_artifact:{root_kind}:{rel_path}")
+        return {"exists": True, "valid": False, "needs_review": True, "obj": obj}
+    return {"exists": True, "valid": True, "needs_review": False, "obj": obj}
+
+
+def evaluate_result_report(
+    root: Path,
+    root_kind: str,
+    rel_path: str,
+    expected_title: str,
+    warnings: list[str],
+) -> dict[str, Any]:
+    """Validate result JSON report status, errors, and target.title before counting as done evidence."""
+    exists, obj, bad = read_json_safe(root, root_kind, rel_path, warnings)
+    if not exists:
+        return {"exists": False, "valid": False, "needs_review": False, "obj": None}
+    if bad or obj is None:
+        return {"exists": True, "valid": False, "needs_review": True, "obj": None}
+
+    needs_review = False
+    status_val = obj.get("status")
+    if status_val != "success":
+        safe_status = status_val if isinstance(status_val, str) and status_val in ALLOWED_SCAN_STATUS else "invalid"
+        warnings.append(f"report_not_success:{root_kind}:{rel_path}:{safe_status}")
+        needs_review = True
+
+    err_list = obj.get("errors")
+    if isinstance(err_list, list) and len(err_list) > 0:
+        warnings.append(f"report_has_errors:{root_kind}:{rel_path}")
+        needs_review = True
+    elif err_list is not None and not isinstance(err_list, list):
+        warnings.append(f"report_has_errors:{root_kind}:{rel_path}")
+        needs_review = True
+
+    target_obj = obj.get("target")
+    if isinstance(target_obj, dict):
+        rep_title = target_obj.get("title")
+        if isinstance(rep_title, str) and rep_title and rep_title != expected_title:
+            warnings.append(f"report_title_mismatch:{root_kind}:{rel_path}")
+            needs_review = True
+
+    return {"exists": True, "valid": not needs_review, "needs_review": needs_review, "obj": obj}
+
+
+def _report_proof_success(res: dict[str, Any], layer: str) -> bool:
+    if not res["valid"] or not isinstance(res["obj"], dict):
+        return False
+    proofs = res["obj"].get("proof_layers")
+    return isinstance(proofs, dict) and proofs.get(layer) == "success"
+
+
+def _is_placeholder(cell: str) -> bool:
+    return len(cell) >= 2 and cell.startswith("<") and cell.endswith(">")
+
+
+def _clean_status_token(cell: str) -> str:
+    return cell.strip("*_` ").lower()
+
+
+def _split_md_row(line: str) -> list[str]:
+    stripped = line.strip()
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|") and not stripped.endswith("\\|"):
+        stripped = stripped[:-1]
+    parts = re.split(r"(?<!\\)\|", stripped)
+    return [p.strip().replace(r"\|", "|") for p in parts]
+
+
+def _extract_phase_num(cell: str) -> int | None:
+    match = PHASE_NUM_RE.match(cell.strip("*_` "))
+    if not match:
+        return None
+    return int(match.group(1))
+
+
+def _normalize_origin(cell: str) -> str | None:
+    tok = _clean_status_token(cell)
+    if tok in ("user", "사용자"):
+        return "user"
+    if tok in ("reanalysis", "재분석"):
+        return "reanalysis"
+    return None
+
+
+def parse_guide_state_md(
+    dev_root: Path,
+    rel_path: str,
+    warnings: list[str],
+) -> tuple[list[str], list[str], list[int], list[str], list[dict[str, Any]], bool]:
+    """Parse guide_state markdown safely with fence skipping, header widths, and last-row-wins IDs."""
     resolved = safe_resolve_child(dev_root, rel_path)
     if resolved is None or not resolved.is_file():
-        return [], [], [], []
+        return [], [], [], [], [], False
     try:
         text = resolved.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
-        return [], [], [], []
+        warnings.append(f"malformed_guide_state:dev:{rel_path}")
+        return [], [], [], [], [], True
 
-    recorded: list[str] = []
-    open_ids: list[str] = []
-    skipped_phases: list[int] = []
-    unverified_hypotheses: list[str] = []
+    decisions_by_id: dict[str, str] = {}
+    decision_order: list[str] = []
+    hypotheses_by_id: dict[str, dict[str, Any]] = {}
+    hypothesis_order: list[str] = []
+    open_frontier_ids: list[str] = []
+    requested_skipped_phases: list[int] = []
+
     section = ""
+    header_cols = 0
+    in_fence = False
 
-    for raw_line in text.splitlines():
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
         line = raw_line.strip()
+        if line.startswith("```") or line.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
         if line.startswith("## "):
             header = line[3:].strip().lower()
+            header_cols = 0
             if header.startswith("phase progress"):
                 section = "phase_progress"
             elif header.startswith("decision log"):
                 section = "decision_log"
-            elif header.startswith("user claims"):
-                section = "user_claims"
+            elif header.startswith(("hypotheses", "user claims")):
+                section = "hypotheses"
             elif header.startswith("open frontier"):
                 section = "open_frontier"
             else:
                 section = ""
             continue
         if section == "phase_progress" and line.startswith("|"):
-            cells = [c.strip().strip("`") for c in line.strip("|").split("|")]
-            if len(cells) < 4 or set(cells[0]) <= {"-"}:
+            cells = _split_md_row(line)
+            if not cells:
                 continue
-            if cells[0].isdigit():
-                pnum = int(cells[0])
-                if 1 <= pnum <= 8 and cells[3].lower() == "skipped" and pnum not in skipped_phases:
-                    skipped_phases.append(pnum)
+            if all(re.fullmatch(r":?-{3,}:?", c.replace(" ", "")) for c in cells if c):
+                continue
+            if header_cols == 0:
+                header_cols = len(cells)
+                continue
+            if len(cells) < 4:
+                warnings.append(f"guide_state_row_unparsed:phase_progress:{line_no}")
+                continue
+            pnum = _extract_phase_num(cells[0])
+            if pnum is None:
+                warnings.append(f"guide_state_row_unparsed:phase_progress:{line_no}")
+                continue
+            if _clean_status_token(cells[3]) == "skipped" and pnum not in requested_skipped_phases:
+                requested_skipped_phases.append(pnum)
         elif section == "decision_log" and line.startswith("|"):
-            cells = [c.strip().strip("`") for c in line.strip("|").split("|")]
-            if not cells or cells[0] in ("ID", "---") or set(cells[0]) <= {"-"}:
+            cells = _split_md_row(line)
+            if not cells:
+                continue
+            if all(re.fullmatch(r":?-{3,}:?", c.replace(" ", "")) for c in cells if c):
+                continue
+            if header_cols == 0:
+                header_cols = len(cells)
+                continue
+            if len(cells) < 6:
+                warnings.append(f"guide_state_row_unparsed:decision_log:{line_no}")
                 continue
             match = DECISION_ID_RE.search(cells[0])
             if not match:
+                warnings.append(f"guide_state_row_unparsed:decision_log:{line_no}")
+                continue
+            issue_cell = cells[2].strip("` ")
+            decision_cell = cells[3].strip("` ")
+            if _is_placeholder(issue_cell) or _is_placeholder(decision_cell):
                 continue
             did = match.group(1)
-            row_status = cells[-1].lower() if len(cells) >= 2 else "confirmed"
-            if row_status == "confirmed" and did not in recorded:
-                recorded.append(did)
-            elif row_status in ("revisit", "open", "pending") and did not in open_ids:
-                open_ids.append(did)
-        elif section == "user_claims" and line.startswith("|"):
-            cells = [c.strip().strip("`") for c in line.strip("|").split("|")]
-            if len(cells) < 6 or cells[0] in ("ID", "---") or set(cells[0]) <= {"-"}:
+            row_status = _clean_status_token(cells[-1])
+            if row_status not in ALLOWED_DECISION_STATUS:
+                warnings.append(f"guide_state_row_unparsed:decision_log:{line_no}")
+                continue
+            if did in decisions_by_id:
+                warnings.append(f"duplicate_id_in_guide_state:{did}")
+            else:
+                decision_order.append(did)
+            decisions_by_id[did] = row_status
+        elif section == "hypotheses" and line.startswith("|"):
+            cells = _split_md_row(line)
+            if not cells:
+                continue
+            if all(re.fullmatch(r":?-{3,}:?", c.replace(" ", "")) for c in cells if c):
+                continue
+            if header_cols == 0:
+                header_cols = len(cells)
+                continue
+            if len(cells) < 6:
+                warnings.append(f"guide_state_row_unparsed:hypotheses:{line_no}")
                 continue
             hmatch = HYPOTHESIS_ID_RE.search(cells[0])
             if not hmatch:
+                warnings.append(f"guide_state_row_unparsed:hypotheses:{line_no}")
                 continue
-            # Ignore untouched template placeholder rows whose hypothesis cell still contains angle brackets.
-            if "<" in cells[2]:
+            # Use header column count (not row split count) so escaped pipes never misclassify 6-col vs 7-col.
+            use_seven_col = header_cols >= 7
+            if use_seven_col:
+                if len(cells) < 7:
+                    warnings.append(f"guide_state_row_unparsed:hypotheses:{line_no}")
+                    continue
+                origin = _normalize_origin(cells[2])
+                claim_cell = cells[3].strip("` ")
+            else:
+                origin = "user"
+                claim_cell = cells[2].strip("` ")
+            if _is_placeholder(claim_cell):
                 continue
+            if origin is None:
+                warnings.append(f"guide_state_row_unparsed:hypotheses:{line_no}")
+                continue
+            row_status = _clean_status_token(cells[-1])
+            if row_status not in ALLOWED_HYPOTHESIS_STATUS:
+                warnings.append(f"guide_state_row_unparsed:hypotheses:{line_no}")
+                continue
+            pnum = _extract_phase_num(cells[1])
             hid = hmatch.group(1)
-            if cells[-1].lower() == "unverified" and hid not in unverified_hypotheses:
-                unverified_hypotheses.append(hid)
+            if hid in hypotheses_by_id:
+                warnings.append(f"duplicate_id_in_guide_state:{hid}")
+            else:
+                hypothesis_order.append(hid)
+            hypotheses_by_id[hid] = {"origin": origin, "phase": pnum, "status": row_status}
         elif section == "open_frontier" and (line.startswith("- ") or line.startswith("* ")):
             item = line[2:].strip()
-            if not item or "<" in item:
+            if not item:
                 continue
-            qmatch = re.match(r"^((?:Q|D-)\d+)\s*:", item)
-            if qmatch and qmatch.group(1) not in open_ids:
-                open_ids.append(qmatch.group(1))
-    skipped_phases.sort()
-    return recorded, open_ids, skipped_phases, unverified_hypotheses
+            qmatch = OPEN_ITEM_RE.match(item)
+            if not qmatch:
+                continue
+            qid = qmatch.group(1)
+            body = qmatch.group(2).strip()
+            # Ignore untouched template bullet whose leading description is a placeholder.
+            if _is_placeholder(body.split("(", 1)[0].strip()):
+                continue
+            if qid not in open_frontier_ids:
+                open_frontier_ids.append(qid)
+
+    recorded_decisions = [d for d in decision_order if decisions_by_id[d] == "confirmed"]
+    open_decisions = [d for d in decision_order if decisions_by_id[d] in ("revisit", "open", "pending")]
+    for qid in open_frontier_ids:
+        if qid not in open_decisions:
+            open_decisions.append(qid)
+
+    unverified_hypotheses = [h for h in hypothesis_order if hypotheses_by_id[h]["status"] == "unverified"]
+    priority_user_hypotheses: list[dict[str, Any]] = []
+    for hid in hypothesis_order:
+        meta = hypotheses_by_id[hid]
+        if meta["status"] == "unverified" and meta["origin"] == "user" and meta["phase"] is not None:
+            priority_user_hypotheses.append({"id": hid, "phase": meta["phase"]})
+
+    requested_skipped_phases.sort()
+    return (
+        recorded_decisions,
+        open_decisions,
+        requested_skipped_phases,
+        unverified_hypotheses,
+        priority_user_hypotheses,
+        False,
+    )
 
 
 def build_phase_entry(
@@ -394,6 +627,20 @@ def build_phase_entry(
     }
 
 
+def _safe_enum_field(
+    raw_value: Any,
+    allowed: set[str],
+    field_name: str,
+    warnings: list[str],
+) -> str | None:
+    if raw_value is None:
+        return None
+    if isinstance(raw_value, str) and raw_value in allowed:
+        return raw_value
+    warnings.append(f"malformed_scan_enum:{field_name}")
+    return None
+
+
 def inspect_project(
     dev_root: Path,
     title: str,
@@ -401,12 +648,13 @@ def inspect_project(
     game_root: Path | None,
 ) -> dict[str, Any]:
     warnings: list[str] = []
+    advisory_warnings: list[str] = []
     errors: list[str] = []
     missing_scaffolds: list[str] = []
 
     art_is_default = artifact_dir is None
     eff_artifact = dev_root / "analysis_out" if artifact_dir is None else artifact_dir
-    if artifact_dir is not None and is_reparse_path(artifact_dir):
+    if is_reparse_path(eff_artifact):
         raise GuideInspectionError("ERR_GUIDE_ROOT_SYMLINK", "artifact root must not be a symlink or junction")
 
     inspection_roots = {
@@ -416,10 +664,14 @@ def inspect_project(
     }
 
     overlap = False
+    artifact_overlap = False
     if game_root is not None:
         if path_is_same_or_within(dev_root, game_root) or path_is_same_or_within(game_root, dev_root):
             overlap = True
             warnings.append("in_place_game_root_overlap")
+        if path_is_same_or_within(eff_artifact, game_root) or path_is_same_or_within(game_root, eff_artifact):
+            artifact_overlap = True
+            warnings.append("artifact_in_game_root")
 
     # Phase 1: Workspace, path contract, safety & readiness
     p1_present: list[str] = []
@@ -451,24 +703,22 @@ def inspect_project(
     if not cfg_example_found:
         p1_missing.append("dev:.jhf-kr-patch/config.json.example")
 
-    sl_exists, _, sl_bad = read_json_safe(dev_root, "dev", source_lock_rel, warnings)
-    if sl_exists and not sl_bad:
+    sl_res = evaluate_struct_json(dev_root, "dev", source_lock_rel, warnings)
+    if sl_res["valid"]:
         p1_present.append(f"dev:{source_lock_rel}")
-    elif not sl_exists:
-        p1_missing.append(f"dev:{source_lock_rel}")
     else:
         p1_missing.append(f"dev:{source_lock_rel}")
 
-    rd_exists, _, rd_bad = read_json_safe(eff_artifact, "artifact", readiness_rel, warnings)
-    if rd_exists and not rd_bad:
+    rd_res = evaluate_result_report(eff_artifact, "artifact", readiness_rel, title, warnings)
+    if rd_res["valid"]:
         p1_present.append(f"artifact:{readiness_rel}")
-    elif not rd_exists:
+    else:
         p1_missing.append(f"artifact:{readiness_rel}")
 
-    orig_bad = False
+    orig_res = {"exists": False, "valid": True, "needs_review": False, "obj": None}
     if game_root is not None:
-        orig_exists, _, orig_bad = read_json_safe(game_root, "game", "_originals/manifest.json", warnings)
-        if orig_exists and not orig_bad:
+        orig_res = evaluate_struct_json(game_root, "game", "_originals/manifest.json", warnings)
+        if orig_res["valid"]:
             p1_present.append("game:_originals/manifest.json")
         else:
             p1_missing.append("game:_originals/manifest.json")
@@ -476,21 +726,21 @@ def inspect_project(
     (
         recorded_decision_ids,
         open_decision_ids,
-        skipped_phases,
+        requested_skipped_phases,
         unverified_hypothesis_ids,
-    ) = parse_guide_state_md(dev_root, guide_state_rel)
+        priority_user_hypotheses,
+        guide_state_bad,
+    ) = parse_guide_state_md(dev_root, guide_state_rel, warnings)
 
-    p1_has_malformed = sl_bad or rd_bad or orig_bad
-    if overlap:
-        p1_status = "needs_review"
-    elif p1_has_malformed:
+    p1_needs_review = overlap or artifact_overlap or sl_res["needs_review"] or rd_res["needs_review"] or orig_res["needs_review"] or guide_state_bad
+    if p1_needs_review:
         p1_status = "needs_review"
     elif (
-        f"dev:{source_lock_rel}" in p1_present
-        and f"artifact:{readiness_rel}" in p1_present
+        sl_res["valid"]
+        and rd_res["valid"]
         and f"dev:{session_boot_rel}" in p1_present
         and f"dev:{master_status_rel}" in p1_present
-        and (game_root is None or "game:_originals/manifest.json" in p1_present)
+        and (game_root is None or orig_res["valid"])
     ):
         p1_status = "done"
     elif p1_present:
@@ -507,9 +757,9 @@ def inspect_project(
     profile_json_rel = f"tooling/notes/{title}_profile.json"
     profile_md_rel = f"tooling/notes/{title}_profile.md"
 
-    scan_exists, scan_obj, scan_bad = read_json_safe(eff_artifact, "artifact", scan_rel, warnings)
+    scan_res = evaluate_result_report(eff_artifact, "artifact", scan_rel, title, warnings)
     scan_summary: dict[str, Any] = {
-        "present": scan_exists and not scan_bad,
+        "present": scan_res["exists"] and scan_res["obj"] is not None,
         "status": None,
         "coverage_complete": None,
         "engine_class": None,
@@ -519,32 +769,50 @@ def inspect_project(
         "protector_signal_count": 0,
     }
     scan_incomplete = False
+    scan_enum_bad = False
     has_protector = False
-    if scan_exists and not scan_bad and scan_obj is not None:
-        p2_present.append(f"artifact:{scan_rel}")
+    if scan_res["exists"] and isinstance(scan_res["obj"], dict):
+        scan_obj = scan_res["obj"]
+        if scan_res["valid"]:
+            p2_present.append(f"artifact:{scan_rel}")
+        else:
+            p2_missing.append(f"artifact:{scan_rel}")
         cov = scan_obj.get("coverage") if isinstance(scan_obj.get("coverage"), dict) else {}
         cov_complete = cov.get("complete")
+        cov_is_true = isinstance(cov_complete, bool) and cov_complete is True
         oss_list = scan_obj.get("oss_unpack_candidates")
         prot_list = scan_obj.get("protector_signals")
         oss_count = len(oss_list) if isinstance(oss_list, list) else 0
         prot_count = len(prot_list) if isinstance(prot_list, list) else 0
+
+        enum_before = len([w for w in warnings if w.startswith("malformed_scan_enum:")])
+        safe_status = _safe_enum_field(scan_obj.get("status"), ALLOWED_SCAN_STATUS, "status", warnings)
+        safe_engine = _safe_enum_field(scan_obj.get("engine_class"), ALLOWED_ENGINE_CLASS, "engine_class", warnings)
+        safe_conf = _safe_enum_field(scan_obj.get("confidence"), ALLOWED_CONFIDENCE, "confidence", warnings)
+        safe_next = _safe_enum_field(
+            scan_obj.get("recommended_next_step"), ALLOWED_NEXT_STEP, "recommended_next_step", warnings
+        )
+        enum_after = len([w for w in warnings if w.startswith("malformed_scan_enum:")])
+        scan_enum_bad = enum_after > enum_before
+
         scan_summary.update(
             {
-                "status": scan_obj.get("status"),
-                "coverage_complete": cov_complete,
-                "engine_class": scan_obj.get("engine_class"),
-                "confidence": scan_obj.get("confidence"),
-                "recommended_next_step": scan_obj.get("recommended_next_step"),
+                "status": safe_status,
+                "coverage_complete": cov_complete if isinstance(cov_complete, bool) else None,
+                "engine_class": safe_engine,
+                "confidence": safe_conf,
+                "recommended_next_step": safe_next,
                 "oss_unpack_candidate_count": oss_count,
                 "protector_signal_count": prot_count,
             }
         )
-        if cov_complete is False or scan_obj.get("status") == "uncertain":
+        if not cov_is_true or safe_status != "success" or scan_res["needs_review"] or scan_enum_bad:
             scan_incomplete = True
-            warnings.append("incomplete_scan_report")
+            if "incomplete_scan_report" not in warnings:
+                warnings.append("incomplete_scan_report")
         if prot_count > 0:
             has_protector = True
-            warnings.append("protector_signals_present")
+            advisory_warnings.append("protector_signals_present")
     else:
         p2_missing.append(f"artifact:{scan_rel}")
 
@@ -558,8 +826,8 @@ def inspect_project(
     else:
         p2_missing.append(f"artifact:{research_rel}")
 
-    prof_json_exists, _, prof_json_bad = read_json_safe(dev_root, "dev", profile_json_rel, warnings)
-    if prof_json_exists and not prof_json_bad:
+    prof_res = evaluate_struct_json(dev_root, "dev", profile_json_rel, warnings)
+    if prof_res["valid"]:
         p2_present.append(f"dev:{profile_json_rel}")
     else:
         p2_missing.append(f"dev:{profile_json_rel}")
@@ -573,58 +841,66 @@ def inspect_project(
         "oss_first_unpack_known_engine",
         "oss_first_unpack_known_format_then_ghidra",
     )
+    needs_narrow_rescan = (
+        scan_summary["recommended_next_step"] == "narrow_rescan_once_then_static_first"
+        and not prof_res["valid"]
+    )
     p2_notes: list[str] = []
     if scan_incomplete:
-        p2_notes.append("scan report is incomplete or uncertain")
+        p2_notes.append("scan report is incomplete, failed, blocked, or invalid")
     if has_protector:
         p2_notes.append("protector signals detected; keep DRM intact")
+    if needs_narrow_rescan:
+        p2_notes.append("narrow_rescan_once_then_static_first pending")
 
-    if scan_bad or prof_json_bad or scan_incomplete:
+    if scan_res["needs_review"] or prof_res["needs_review"] or scan_incomplete:
         p2_status = "needs_review"
     elif (
-        scan_summary["present"]
+        scan_res["valid"]
         and scan_summary["coverage_complete"] is True
-        and f"dev:{profile_json_rel}" in p2_present
+        and prof_res["valid"]
         and (not oss_step or f"artifact:{matrix_rel}" in p2_present)
     ):
         p2_status = "done"
-    elif p2_present:
+    elif p2_present or needs_narrow_rescan:
         p2_status = "in_progress"
     else:
         p2_status = "pending"
 
-    # Phase 3: Ghidra/ABI, container, surface & font scope
+    # Phase 3: Ghidra/ABI, container, surface & font scope (evidence_packet is optional)
     p3_present: list[str] = []
     p3_missing: list[str] = []
-    ep_found = False
     for ep_rel in (f"tooling/notes/{title}_evidence_packet.md", f"docs/{title}_evidence_packet.md"):
         if rel_exists_file(dev_root, ep_rel):
             p3_present.append(f"dev:{ep_rel}")
-            ep_found = True
-    if not ep_found:
-        p3_missing.append(f"dev:tooling/notes/{title}_evidence_packet.md")
 
-    p3_bad = False
-    for rrel in (
-        f"reports/{title}_container_contract_report.json",
-        f"reports/{title}_repack_contract_report.json",
-        f"reports/{title}_font_glyph_scope.json",
-        f"reports/{title}_text_output_trace_report.json",
+    cc_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_container_contract_report.json", title, warnings
+    )
+    rc_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_repack_contract_report.json", title, warnings
+    )
+    fg_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_font_glyph_scope.json", title, warnings
+    )
+    tt_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_text_output_trace_report.json", title, warnings
+    )
+    for rel, res in (
+        (f"reports/{title}_container_contract_report.json", cc_res),
+        (f"reports/{title}_repack_contract_report.json", rc_res),
+        (f"reports/{title}_font_glyph_scope.json", fg_res),
+        (f"reports/{title}_text_output_trace_report.json", tt_res),
     ):
-        exists, _, bad = read_json_safe(eff_artifact, "artifact", rrel, warnings)
-        p3_bad = p3_bad or bad
-        if exists and not bad:
-            p3_present.append(f"artifact:{rrel}")
+        if res["valid"]:
+            p3_present.append(f"artifact:{rel}")
         else:
-            p3_missing.append(f"artifact:{rrel}")
+            p3_missing.append(f"artifact:{rel}")
 
-    if p3_bad:
+    p3_needs_review = cc_res["needs_review"] or rc_res["needs_review"] or fg_res["needs_review"] or tt_res["needs_review"]
+    if p3_needs_review:
         p3_status = "needs_review"
-    elif (
-        ep_found
-        and f"artifact:reports/{title}_container_contract_report.json" in p3_present
-        and f"artifact:reports/{title}_repack_contract_report.json" in p3_present
-    ):
+    elif cc_res["valid"] and rc_res["valid"]:
         p3_status = "done"
     elif p3_present:
         p3_status = "in_progress"
@@ -640,8 +916,8 @@ def inspect_project(
         else:
             p4_missing.append(f"dev:{rel}")
 
-    sm_exists, _, sm_bad = read_json_safe(dev_root, "dev", "tooling/tests/suite_manifest.json", warnings)
-    if sm_exists and not sm_bad:
+    sm_res = evaluate_struct_json(dev_root, "dev", "tooling/tests/suite_manifest.json", warnings)
+    if sm_res["valid"]:
         p4_present.append("dev:tooling/tests/suite_manifest.json")
     else:
         p4_missing.append("dev:tooling/tests/suite_manifest.json")
@@ -653,11 +929,11 @@ def inspect_project(
     else:
         p4_missing.append("dev:tooling/<pipeline_pkg>/cli.py")
 
-    if sm_bad:
+    if sm_res["needs_review"]:
         p4_status = "needs_review"
     elif (
         "dev:tooling/agent_context/pipeline.md" in p4_present
-        and "dev:tooling/tests/suite_manifest.json" in p4_present
+        and sm_res["valid"]
         and bool(cli_files)
     ):
         p4_status = "done"
@@ -679,30 +955,34 @@ def inspect_project(
     else:
         p5_missing.append("dev:tooling/localization/workbooks/")
 
-    gr_exists, _, gr_bad = read_json_safe(dev_root, "dev", "tooling/localization/registry/glyph_registry.json", warnings)
-    if gr_exists and not gr_bad:
+    gr_res = evaluate_struct_json(dev_root, "dev", "tooling/localization/registry/glyph_registry.json", warnings)
+    if gr_res["valid"]:
         p5_present.append("dev:tooling/localization/registry/glyph_registry.json")
     else:
         p5_missing.append("dev:tooling/localization/registry/glyph_registry.json")
 
-    ws_exists, _, ws_bad = read_json_safe(eff_artifact, "artifact", f"reports/{title}_workbook_shape_report.json", warnings)
-    if ws_exists and not ws_bad:
+    ws_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_workbook_shape_report.json", title, warnings
+    )
+    if ws_res["valid"]:
         p5_present.append(f"artifact:reports/{title}_workbook_shape_report.json")
     else:
         p5_missing.append(f"artifact:reports/{title}_workbook_shape_report.json")
 
-    pf_exists, _, pf_bad = read_json_safe(eff_artifact, "artifact", f"reports/{title}_preflight_report.json", warnings)
-    if pf_exists and not pf_bad:
+    pf_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_preflight_report.json", title, warnings
+    )
+    if pf_res["valid"]:
         p5_present.append(f"artifact:reports/{title}_preflight_report.json")
     else:
         p5_missing.append(f"artifact:reports/{title}_preflight_report.json")
 
-    if gr_bad or ws_bad or pf_bad:
+    if gr_res["needs_review"] or ws_res["needs_review"] or pf_res["needs_review"]:
         p5_status = "needs_review"
     elif (
         "dev:tooling/localization/term_priority_policy.md" in p5_present
         and "dev:tooling/localization/workbooks/" in p5_present
-        and f"artifact:reports/{title}_preflight_report.json" in p5_present
+        and pf_res["valid"]
     ):
         p5_status = "done"
     elif p5_present:
@@ -710,7 +990,7 @@ def inspect_project(
     else:
         p5_status = "pending"
 
-    # Phase 6: Font, launcher & hook
+    # Phase 6: Font, launcher & hook (tooling/runtime is optional for hook-free games)
     p6_present: list[str] = []
     p6_missing: list[str] = []
     if rel_dir_nonempty(dev_root, "tooling/launchers"):
@@ -720,22 +1000,18 @@ def inspect_project(
 
     if rel_dir_nonempty(dev_root, "tooling/runtime"):
         p6_present.append("dev:tooling/runtime/")
-    else:
-        p6_missing.append("dev:tooling/runtime/")
 
-    fc_exists, _, fc_bad = read_json_safe(eff_artifact, "artifact", f"reports/{title}_font_coverage_report.json", warnings)
-    if fc_exists and not fc_bad:
+    fc_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_font_coverage_report.json", title, warnings
+    )
+    if fc_res["valid"]:
         p6_present.append(f"artifact:reports/{title}_font_coverage_report.json")
     else:
         p6_missing.append(f"artifact:reports/{title}_font_coverage_report.json")
 
-    if fc_bad:
+    if fc_res["needs_review"]:
         p6_status = "needs_review"
-    elif (
-        "dev:tooling/launchers/" in p6_present
-        and "dev:tooling/runtime/" in p6_present
-        and f"artifact:reports/{title}_font_coverage_report.json" in p6_present
-    ):
+    elif "dev:tooling/launchers/" in p6_present and fc_res["valid"]:
         p6_status = "done"
     elif p6_present:
         p6_status = "in_progress"
@@ -745,52 +1021,47 @@ def inspect_project(
     # Phase 7: Sealed build, isolated deploy & QA
     p7_present: list[str] = []
     p7_missing: list[str] = []
-    bp_found = False
-    bp_bad = False
+    bp_res = {"exists": False, "valid": False, "needs_review": False, "obj": None}
     for bp_rel in ("patch_build/build_plan.json", "build_plan.json"):
-        exists, _, bad = read_json_safe(eff_artifact, "artifact", bp_rel, warnings)
-        bp_bad = bp_bad or bad
-        if exists and not bad:
-            p7_present.append(f"artifact:{bp_rel}")
-            bp_found = True
+        cand = evaluate_struct_json(eff_artifact, "artifact", bp_rel, warnings)
+        if cand["exists"]:
+            bp_res = cand
+            if cand["valid"]:
+                p7_present.append(f"artifact:{bp_rel}")
             break
-    if not bp_found:
+    if not bp_res["valid"]:
         p7_missing.append("artifact:patch_build/build_plan.json")
 
-    sp_found = False
-    sp_bad = False
+    sp_res = {"exists": False, "valid": False, "needs_review": False, "obj": None}
     for sp_rel in ("patch_build/source_provenance.json", "source_provenance.json"):
-        exists, _, bad = read_json_safe(eff_artifact, "artifact", sp_rel, warnings)
-        sp_bad = sp_bad or bad
-        if exists and not bad:
-            p7_present.append(f"artifact:{sp_rel}")
-            sp_found = True
+        cand = evaluate_struct_json(eff_artifact, "artifact", sp_rel, warnings)
+        if cand["exists"]:
+            sp_res = cand
+            if cand["valid"]:
+                p7_present.append(f"artifact:{sp_rel}")
             break
-    if not sp_found:
+    if not sp_res["valid"]:
         p7_missing.append("artifact:patch_build/source_provenance.json")
 
-    rm_exists, _, rm_bad = read_json_safe(eff_artifact, "artifact", f"reports/{title}_regression_matrix.json", warnings)
-    if rm_exists and not rm_bad:
+    rm_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_regression_matrix.json", title, warnings
+    )
+    if rm_res["valid"]:
         p7_present.append(f"artifact:reports/{title}_regression_matrix.json")
     else:
         p7_missing.append(f"artifact:reports/{title}_regression_matrix.json")
 
-    dv_exists, _, dv_bad = read_json_safe(
-        eff_artifact, "artifact", f"reports/{title}_deployment_verification_report.json", warnings
+    dv_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_deployment_verification_report.json", title, warnings
     )
-    if dv_exists and not dv_bad:
+    if dv_res["valid"]:
         p7_present.append(f"artifact:reports/{title}_deployment_verification_report.json")
     else:
         p7_missing.append(f"artifact:reports/{title}_deployment_verification_report.json")
 
-    if bp_bad or sp_bad or rm_bad or dv_bad:
+    if bp_res["needs_review"] or sp_res["needs_review"] or rm_res["needs_review"] or dv_res["needs_review"]:
         p7_status = "needs_review"
-    elif (
-        bp_found
-        and sp_found
-        and f"artifact:reports/{title}_regression_matrix.json" in p7_present
-        and f"artifact:reports/{title}_deployment_verification_report.json" in p7_present
-    ):
+    elif bp_res["valid"] and sp_res["valid"] and rm_res["valid"] and dv_res["valid"]:
         p7_status = "done"
     elif p7_present:
         p7_status = "in_progress"
@@ -810,20 +1081,20 @@ def inspect_project(
     else:
         p8_missing.append("artifact:release_candidates/")
 
-    rp_exists, _, rp_bad = read_json_safe(
-        eff_artifact, "artifact", f"reports/{title}_release_package_report.json", warnings
+    rp_res = evaluate_result_report(
+        eff_artifact, "artifact", f"reports/{title}_release_package_report.json", title, warnings
     )
-    if rp_exists and not rp_bad:
+    if rp_res["valid"]:
         p8_present.append(f"artifact:reports/{title}_release_package_report.json")
     else:
         p8_missing.append(f"artifact:reports/{title}_release_package_report.json")
 
-    if rp_bad:
+    if rp_res["needs_review"]:
         p8_status = "needs_review"
     elif (
         "artifact:release_plans/" in p8_present
         and "artifact:release_candidates/" in p8_present
-        and f"artifact:reports/{title}_release_package_report.json" in p8_present
+        and rp_res["valid"]
     ):
         p8_status = "done"
     elif p8_present:
@@ -831,8 +1102,16 @@ def inspect_project(
     else:
         p8_status = "pending"
 
+    p1_notes: list[str] = []
+    if overlap:
+        p1_notes.append("in_place_game_root_overlap")
+    if artifact_overlap:
+        p1_notes.append("artifact_in_game_root")
+    if guide_state_bad:
+        p1_notes.append("malformed_guide_state")
+
     phase_states = [
-        build_phase_entry(1, p1_status, p1_present, p1_missing, ["in_place_game_root_overlap"] if overlap else []),
+        build_phase_entry(1, p1_status, p1_present, p1_missing, p1_notes),
         build_phase_entry(2, p2_status, p2_present, p2_missing, p2_notes),
         build_phase_entry(3, p3_status, p3_present, p3_missing),
         build_phase_entry(4, p4_status, p4_present, p4_missing),
@@ -843,50 +1122,104 @@ def inspect_project(
     ]
 
     # Apply agreed skips only when a phase is neither done nor blocked by hard review warnings.
+    applied_skipped_phases: list[int] = []
     for entry in phase_states:
-        if entry["phase"] in skipped_phases and entry["status"] not in ("done", "needs_review"):
-            entry["status"] = "skipped"
-            entry["notes"].append("marked skipped in guide_state")
+        pnum = entry["phase"]
+        if pnum in requested_skipped_phases:
+            if entry["status"] == "needs_review":
+                warnings.append(f"skip_blocked_by_needs_review:phase_{pnum}")
+            elif entry["status"] != "done":
+                entry["status"] = "skipped"
+                entry["notes"].append("marked skipped in guide_state")
+                applied_skipped_phases.append(pnum)
 
-    # Choose the earliest phase that still requires work or review.
-    recommended_phase = 8
-    if overlap:
+    # Surface unverified user hypotheses on their phase notes.
+    for item in priority_user_hypotheses:
+        phase_idx = item["phase"] - 1
+        if 0 <= phase_idx < len(phase_states):
+            phase_states[phase_idx]["notes"].append(f"verify_user_hypothesis_first:{item['id']}")
+
+    # Priority order for recommended_phase:
+    # 1) path overlap -> 1, 2) earliest needs_review, 3) earliest incomplete/pending or user-hypothesis phase,
+    # 4) all done/skipped with phases_done < 8 -> scope reassessment on phase 1.
+    next_gate_override: str | None = None
+    phases_done = sum(1 for p in phase_states if p["status"] == "done")
+    review_phases = [p["phase"] for p in phase_states if p["status"] == "needs_review"]
+    open_phases = [p["phase"] for p in phase_states if p["status"] not in ("done", "skipped")]
+    if overlap or artifact_overlap:
         recommended_phase = 1
+    elif review_phases:
+        recommended_phase = review_phases[0]
+    elif open_phases:
+        recommended_phase = open_phases[0]
+    elif phases_done < 8:
+        recommended_phase = 1
+        next_gate_override = "scope_reassessment_required"
     else:
-        for entry in phase_states:
-            if entry["status"] not in ("done", "skipped"):
-                recommended_phase = entry["phase"]
-                break
+        recommended_phase = 8
 
-    # Refine recommended skill for Phase 2 depending on scan state.
     recommended_skill = PHASE_SKILLS[recommended_phase]
-    if recommended_phase == 2:
-        if not scan_summary["present"] or scan_incomplete:
+    if next_gate_override == "scope_reassessment_required":
+        recommended_skill = "jhf-kr-patch-guide"
+    elif recommended_phase == 2:
+        if not scan_summary["present"] or scan_incomplete or needs_narrow_rescan:
             recommended_skill = "game-engine-structure-scan"
         elif oss_step and f"artifact:{matrix_rel}" not in p2_present:
             recommended_skill = "game-engine-deep-research"
         else:
             recommended_skill = "jhf-kr-patch-guide"
 
-    malformed_warnings = [w for w in warnings if w.startswith("malformed_report_json:")]
-    if overlap:
+    # Expose unverified user hypotheses at or before recommended_phase so they are never silently bypassed.
+    pending_priority_user_hypotheses = [
+        item for item in priority_user_hypotheses if item["phase"] <= recommended_phase
+    ]
+
+    uncertain_markers = (
+        "malformed_report_json:",
+        "malformed_guide_state:",
+        "incomplete_scan_report",
+        "malformed_scan_enum:",
+        "empty_json_artifact:",
+    )
+    has_uncertain = any(w.startswith(uncertain_markers) for w in warnings)
+    if overlap or artifact_overlap:
         status = "blocked"
         failure_type: str | None = "path_mismatch"
-    elif scan_incomplete or malformed_warnings:
+    elif has_uncertain or scan_incomplete or guide_state_bad:
         status = "uncertain"
         failure_type = None
     else:
         status = "success"
         failure_type = None
 
-    # Conservative proof layers: disk artifact presence never proves runtime_visible.
-    extraction_layer = (
-        "uncertain"
-        if scan_incomplete or scan_bad
-        else ("success" if p3_status == "done" else "pending")
-    )
-    build_apply_layer = "success" if p7_status == "done" else "pending"
-    package_release_layer = "success" if p8_status == "done" else "pending"
+    # Proof layers require underlying reports to attest success; disk presence alone never upgrades proofs.
+    if scan_incomplete or scan_res["needs_review"] or cc_res["needs_review"] or rc_res["needs_review"]:
+        extraction_layer = "uncertain"
+    elif _report_proof_success(cc_res, "extraction") and _report_proof_success(rc_res, "extraction"):
+        extraction_layer = "success"
+    else:
+        extraction_layer = "pending"
+
+    if (
+        bp_res["valid"]
+        and sp_res["valid"]
+        and rm_res["valid"]
+        and dv_res["valid"]
+        and (_report_proof_success(rm_res, "build_apply") or _report_proof_success(dv_res, "build_apply"))
+    ):
+        build_apply_layer = "success"
+    else:
+        build_apply_layer = "pending"
+
+    if (
+        "artifact:release_plans/" in p8_present
+        and "artifact:release_candidates/" in p8_present
+        and _report_proof_success(rp_res, "package_release")
+    ):
+        package_release_layer = "success"
+    else:
+        package_release_layer = "pending"
+
     proof_layers = {
         "extraction": extraction_layer,
         "build_apply": build_apply_layer,
@@ -907,8 +1240,8 @@ def inspect_project(
         stop_line = "runtime_visible_pending"
 
     counts = {
-        "phases_done": sum(1 for p in phase_states if p["status"] == "done"),
-        "phases_skipped": sum(1 for p in phase_states if p["status"] == "skipped"),
+        "phases_done": phases_done,
+        "phases_skipped": len(applied_skipped_phases),
         "phases_in_progress": sum(1 for p in phase_states if p["status"] == "in_progress"),
         "phases_needs_review": sum(1 for p in phase_states if p["status"] == "needs_review"),
         "phases_pending": sum(1 for p in phase_states if p["status"] == "pending"),
@@ -917,7 +1250,9 @@ def inspect_project(
         "recorded_decisions": len(recorded_decision_ids),
         "open_decisions": len(open_decision_ids),
         "unverified_hypotheses": len(unverified_hypothesis_ids),
+        "unverified_user_hypotheses": len(priority_user_hypotheses),
         "warnings": len(warnings),
+        "advisory_warnings": len(advisory_warnings),
     }
 
     return {
@@ -934,20 +1269,23 @@ def inspect_project(
         "outputs": [],
         "counts": counts,
         "warnings": warnings,
+        "advisory_warnings": advisory_warnings,
         "errors": errors,
         "proof_layers": proof_layers,
         "stop_line": stop_line,
-        "next_gate": PHASE_NEXT_GATES[recommended_phase],
+        "next_gate": next_gate_override or PHASE_NEXT_GATES[recommended_phase],
         "inspection_roots": inspection_roots,
         "recommended_phase": recommended_phase,
         "recommended_stage_band": STAGE_BANDS[recommended_phase],
         "recommended_skill": recommended_skill,
         "recommended_references": PHASE_REFERENCES[recommended_phase],
         "phase_states": phase_states,
-        "skipped_phases": skipped_phases,
+        "skipped_phases": applied_skipped_phases,
         "recorded_decision_ids": recorded_decision_ids,
         "open_decision_ids": open_decision_ids,
         "unverified_hypothesis_ids": unverified_hypothesis_ids,
+        "priority_user_hypotheses": priority_user_hypotheses,
+        "pending_priority_user_hypotheses": pending_priority_user_hypotheses,
         "missing_scaffolds": missing_scaffolds,
         "scan_summary": scan_summary,
     }
@@ -967,13 +1305,31 @@ def _write_json(path: Path, data: dict[str, Any]) -> None:
     _write_text(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 
+def _ok_report(title: str, layer: str | None = None) -> dict[str, Any]:
+    proofs = {
+        "extraction": "pending",
+        "build_apply": "pending",
+        "package_release": "pending",
+        "runtime_memory": "pending",
+        "runtime_visible": "pending",
+    }
+    if layer is not None:
+        proofs[layer] = "success"
+    return {
+        "status": "success",
+        "errors": [],
+        "target": {"title": title},
+        "proof_layers": proofs,
+    }
+
+
 def _seed_phase1(dev: Path, art: Path, game: Path, title: str) -> None:
     _write_text(dev / "tooling/notes/session_boot.md", "# boot\n")
     _write_text(dev / f"tooling/notes/{title}_master_status.md", "# status\n")
     _write_text(dev / ".gitignore", "analysis_out/\n")
     _write_text(dev / ".jhf-kr-patch/config.json.example", "{}\n")
     _write_json(dev / f"tooling/config/{title}_source_lock.json", {"entries": []})
-    _write_json(art / f"reports/{title}_readiness_report.json", {"status": "success"})
+    _write_json(art / f"reports/{title}_readiness_report.json", _ok_report(title))
     _write_json(game / "_originals/manifest.json", {"entries": []})
 
 
@@ -986,8 +1342,8 @@ def _seed_phase2(dev: Path, art: Path, title: str, scan_data: dict[str, Any], wi
 
 def _seed_phase3(dev: Path, art: Path, title: str) -> None:
     _write_text(dev / f"tooling/notes/{title}_evidence_packet.md", "# packet\n")
-    _write_json(art / f"reports/{title}_container_contract_report.json", {"status": "success"})
-    _write_json(art / f"reports/{title}_repack_contract_report.json", {"status": "success"})
+    _write_json(art / f"reports/{title}_container_contract_report.json", _ok_report(title, "extraction"))
+    _write_json(art / f"reports/{title}_repack_contract_report.json", _ok_report(title, "extraction"))
 
 
 def _seed_phase4(dev: Path) -> None:
@@ -1039,6 +1395,8 @@ def run_self_tests() -> int:
             title,
             {
                 "status": "success",
+                "errors": [],
+                "target": {"title": title},
                 "coverage": {"complete": True},
                 "engine_class": "known_engine",
                 "confidence": "confirmed",
@@ -1061,6 +1419,8 @@ def run_self_tests() -> int:
             title,
             {
                 "status": "uncertain",
+                "errors": [],
+                "target": {"title": title},
                 "coverage": {"complete": False},
                 "engine_class": "unknown",
                 "confidence": "unknown",
@@ -1074,7 +1434,7 @@ def run_self_tests() -> int:
         _check("incomplete_scan_report" in r5["warnings"], "case 5 warning")
         _check(r5["recommended_phase"] == 2, "case 5 phase 2")
 
-        # 6. Phase 2 complete with protector_signals -> Phase 3 + warning
+        # 6. Phase 2 complete with protector_signals -> Phase 3 + advisory warning (status remains success)
         dev6, art6, game6 = base / "c6_dev", base / "c6_art", base / "c6_game"
         _seed_phase1(dev6, art6, game6, title)
         _seed_phase2(
@@ -1083,6 +1443,8 @@ def run_self_tests() -> int:
             title,
             {
                 "status": "success",
+                "errors": [],
+                "target": {"title": title},
                 "coverage": {"complete": True},
                 "engine_class": "custom_engine",
                 "confidence": "weak_hypothesis",
@@ -1092,8 +1454,9 @@ def run_self_tests() -> int:
             },
         )
         r6 = inspect_project(dev6, title, art6, game6)
+        _check(r6["status"] == "success", "case 6 advisory does not fail status")
         _check(r6["phase_states"][1]["status"] == "done", "case 6 phase 2 done")
-        _check("protector_signals_present" in r6["warnings"], "case 6 warning")
+        _check("protector_signals_present" in r6["advisory_warnings"], "case 6 advisory warning")
         _check(r6["recommended_phase"] == 3, "case 6 phase 3")
 
         # 7. Phase 3 complete -> Phase 4
@@ -1105,6 +1468,8 @@ def run_self_tests() -> int:
             title,
             {
                 "status": "success",
+                "errors": [],
+                "target": {"title": title},
                 "coverage": {"complete": True},
                 "engine_class": "custom_engine",
                 "confidence": "weak_hypothesis",
@@ -1116,6 +1481,7 @@ def run_self_tests() -> int:
         _seed_phase3(dev7, art7, title)
         r7 = inspect_project(dev7, title, art7, game7)
         _check(r7["phase_states"][2]["status"] == "done", "case 7 phase 3 done")
+        _check(r7["proof_layers"]["extraction"] == "success", "case 7 extraction proof")
         _check(r7["recommended_phase"] == 4, "case 7 phase 4")
 
         # 8. Phase 4 complete -> Phase 5
@@ -1124,13 +1490,14 @@ def run_self_tests() -> int:
         _check(r8["phase_states"][3]["status"] == "done", "case 8 phase 4 done")
         _check(r8["recommended_phase"] == 5, "case 8 phase 5")
 
-        # 9. Invalid title and --out inside game_root rejected
-        bad_title_ok = False
-        try:
-            validate_title("../escape")
-        except GuideInspectionError as exc:
-            bad_title_ok = exc.code == "ERR_GUIDE_TITLE_INVALID"
-        _check(bad_title_ok, "case 9 invalid title")
+        # 9. Invalid title (including inner '..') and --out inside game_root rejected
+        for bad_t in ("../escape", "abc..def", "-bad"):
+            bad_title_ok = False
+            try:
+                validate_title(bad_t)
+            except GuideInspectionError as exc:
+                bad_title_ok = exc.code == "ERR_GUIDE_TITLE_INVALID"
+            _check(bad_title_ok, f"case 9 invalid title {bad_t!r}")
 
         out_block_ok = False
         try:
@@ -1168,38 +1535,40 @@ def run_self_tests() -> int:
 
         hl_target = base / "hardlink_target.json"
         hl_anchor = base / "hardlink_anchor.json"
-        _write_text(hl_target, '{"old": true}\n')
+        _write_json(hl_target, {"report_type": REPORT_TYPE, "old": True})
         try:
             os.link(hl_target, hl_anchor)
             hardlink_supported = True
         except OSError:
             hardlink_supported = False
         if hardlink_supported:
-            write_report_atomic(hl_target, {"new": True})
-            _check(json.loads(hl_anchor.read_text(encoding="utf-8")) == {"old": True}, "case 10 hardlink untouched")
-            _check(json.loads(hl_target.read_text(encoding="utf-8")) == {"new": True}, "case 10 target replaced")
+            write_report_atomic(hl_target, {"report_type": REPORT_TYPE, "new": True})
+            _check(json.loads(hl_anchor.read_text(encoding="utf-8"))["old"] is True, "case 10 hardlink untouched")
+            _check(json.loads(hl_target.read_text(encoding="utf-8"))["new"] is True, "case 10 target replaced")
 
-        # 11. Full disk artifacts still never auto-prove runtime_visible
+        # 11. Valid full artifacts across 8 phases still never auto-prove runtime_visible
         _write_text(dev7 / "tooling/localization/term_priority_policy.md", "# policy\n")
         _write_text(dev7 / "tooling/localization/workbooks/main.xlsx", "stub\n")
-        _write_json(art7 / f"reports/{title}_workbook_shape_report.json", {"status": "success"})
-        _write_json(art7 / f"reports/{title}_preflight_report.json", {"status": "success"})
+        _write_json(art7 / f"reports/{title}_workbook_shape_report.json", _ok_report(title))
+        _write_json(art7 / f"reports/{title}_preflight_report.json", _ok_report(title))
         _write_text(dev7 / "tooling/launchers/launcher.cs", "// stub\n")
-        _write_text(dev7 / "tooling/runtime/hook.c", "// stub\n")
-        _write_json(art7 / f"reports/{title}_font_coverage_report.json", {"status": "success"})
-        _write_json(art7 / "patch_build/build_plan.json", {"inputs": []})
-        _write_json(art7 / "patch_build/source_provenance.json", {"head": "stub"})
-        _write_json(art7 / f"reports/{title}_regression_matrix.json", {"status": "success"})
-        _write_json(art7 / f"reports/{title}_deployment_verification_report.json", {"status": "success"})
+        _write_json(art7 / f"reports/{title}_font_coverage_report.json", _ok_report(title))
+        _write_json(art7 / "patch_build/build_plan.json", {"inputs": [{"root_kind": "dev", "rel_path": "a"}]})
+        _write_json(art7 / "patch_build/source_provenance.json", {"head": "stub", "dirty": False})
+        _write_json(art7 / f"reports/{title}_regression_matrix.json", _ok_report(title, "build_apply"))
+        _write_json(art7 / f"reports/{title}_deployment_verification_report.json", _ok_report(title, "build_apply"))
         _write_text(art7 / "release_plans/0.1.0/plan.md", "# plan\n")
-        _write_json(art7 / "release_candidates/0.1.0/manifest.json", {"status": "success"})
-        _write_json(art7 / f"reports/{title}_release_package_report.json", {"status": "success"})
+        _write_json(art7 / "release_candidates/0.1.0/manifest.json", _ok_report(title))
+        _write_json(art7 / f"reports/{title}_release_package_report.json", _ok_report(title, "package_release"))
         r11 = inspect_project(dev7, title, art7, game7)
         _check(r11["counts"]["phases_done"] == 8, "case 11 all 8 phases done")
+        _check(r11["proof_layers"]["build_apply"] == "success", "case 11 build_apply proof")
+        _check(r11["proof_layers"]["package_release"] == "success", "case 11 package_release proof")
+        _check(r11["proof_layers"]["runtime_memory"] == "pending", "case 11 runtime_memory pending")
         _check(r11["proof_layers"]["runtime_visible"] == "pending", "case 11 runtime_visible remains pending")
         _check(str(base) not in json.dumps(r11, ensure_ascii=False), "case 11 abs path leak")
 
-        # 12. Mid-adoption skipped phases and user hypothesis isolation
+        # 12. Legacy 6-col table compatibility + skipped phases
         dev12, art12 = base / "c12_dev", base / "c12_art"
         dev12.mkdir()
         art12.mkdir()
@@ -1227,11 +1596,12 @@ def run_self_tests() -> int:
         _check(r12["skipped_phases"] == [1, 2, 3], "case 12 skipped_phases")
         _check(r12["recommended_phase"] == 4, "case 12 recommended_phase 4")
         _check(r12["unverified_hypothesis_ids"] == ["H-001"], "case 12 unverified hypotheses")
+        _check(r12["priority_user_hypotheses"] == [{"id": "H-001", "phase": 2}], "case 12 legacy user priority")
+        _check(r12["pending_priority_user_hypotheses"] == [{"id": "H-001", "phase": 2}], "case 12 surfaced before p4")
         _check(r12["counts"]["phases_skipped"] == 3, "case 12 phases_skipped count")
-        _check(r12["counts"]["unverified_hypotheses"] == 1, "case 12 unverified count")
         _check(r12["proof_layers"]["extraction"] == "pending", "case 12 skipped never proves extraction")
 
-        # 13. Hard warnings cannot be bypassed by skipped markers
+        # 13. Hard warnings cannot be bypassed by skipped markers; skipped_phases matches applied only
         dev13 = base / "c13_dev"
         game13 = dev13 / "nested_game"
         game13.mkdir(parents=True)
@@ -1251,7 +1621,9 @@ def run_self_tests() -> int:
         r13a = inspect_project(dev13, title, None, game13)
         _check(r13a["status"] == "blocked", "case 13a overlap stays blocked")
         _check(r13a["phase_states"][0]["status"] == "needs_review", "case 13a phase 1 stays needs_review")
-        _check(r13a["recommended_phase"] == 1, "case 13a recommended_phase 1")
+        _check(r13a["skipped_phases"] == [2], "case 13a only applied skips reported")
+        _check(r13a["counts"]["phases_skipped"] == len(r13a["skipped_phases"]), "case 13a skip count consistent")
+        _check("skip_blocked_by_needs_review:phase_1" in r13a["warnings"], "case 13a skip blocked warning")
 
         dev13b, art13b = base / "c13b_dev", base / "c13b_art"
         dev13b.mkdir()
@@ -1263,7 +1635,6 @@ def run_self_tests() -> int:
                     "## Phase Progress (1~8)",
                     "| Phase | Name | Stage | Status | Evidence | Exit Gate |",
                     "| --- | --- | --- | --- | --- | --- |",
-                    "| 1 | workspace | pre-Stage | skipped | | |",
                     "| 2 | triage | pre-Stage | skipped | | |",
                 ]
             )
@@ -1273,6 +1644,8 @@ def run_self_tests() -> int:
             art13b / f"reports/{title}_engine_structure_scan.json",
             {
                 "status": "uncertain",
+                "errors": [],
+                "target": {"title": title},
                 "coverage": {"complete": False},
                 "engine_class": "unknown",
                 "confidence": "unknown",
@@ -1283,7 +1656,210 @@ def run_self_tests() -> int:
         )
         r13b = inspect_project(dev13b, title, art13b, None)
         _check(r13b["phase_states"][1]["status"] == "needs_review", "case 13b incomplete scan stays needs_review")
-        _check(r13b["recommended_phase"] == 2, "case 13b recommended_phase 2")
+        _check(r13b["skipped_phases"] == [], "case 13b blocked skip excluded")
+
+        # 14. 7-column Hypotheses & Verification table separates user priority vs reanalysis
+        dev14, art14 = base / "c14_dev", base / "c14_art"
+        dev14.mkdir()
+        art14.mkdir()
+        _write_text(
+            dev14 / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "## Hypotheses & Verification",
+                    "| ID | Phase | 출처 | 가설 | 신뢰도 | 검증 방법 / 결과 | 상태 |",
+                    "| --- | --- | --- | --- | --- | --- | --- |",
+                    "| H-001 | 2 | user | Suspect custom XOR pack | `weak_hypothesis` | scan | `unverified` |",
+                    "| H-002 | 2 | user | Wrong engine guess | `weak_hypothesis` | scan refuted | `refuted` |",
+                    "| H-003 | 3 | reanalysis | Try zlib chunk header | `strong_hypothesis` | probe | `unverified` |",
+                    "| H-004 | 2 | user | <placeholder untouched> | `weak_hypothesis` | scan | `unverified` |",
+                ]
+            )
+            + "\n",
+        )
+        r14 = inspect_project(dev14, title, art14, None)
+        _check(r14["unverified_hypothesis_ids"] == ["H-001", "H-003"], "case 14 unverified ids")
+        _check(r14["priority_user_hypotheses"] == [{"id": "H-001", "phase": 2}], "case 14 priority user only")
+        _check("verify_user_hypothesis_first:H-001" in r14["phase_states"][1]["notes"], "case 14 p2 note")
+
+        # 15. Failed reports, mismatched title, empty dicts, and .gitkeep dirs never prove success
+        dev15, art15 = base / "c15_dev", base / "c15_art"
+        dev15.mkdir()
+        art15.mkdir()
+        bad_rep = {"status": "failed", "errors": ["bad"], "target": {"title": "other_title"}}
+        for rep_name in (
+            f"{title}_readiness_report.json",
+            f"{title}_container_contract_report.json",
+            f"{title}_repack_contract_report.json",
+            f"{title}_regression_matrix.json",
+            f"{title}_deployment_verification_report.json",
+            f"{title}_release_package_report.json",
+        ):
+            _write_json(art15 / "reports" / rep_name, bad_rep)
+        _write_json(art15 / "patch_build/build_plan.json", {})
+        _write_json(art15 / "patch_build/source_provenance.json", {})
+        _write_text(art15 / "release_plans/.gitkeep", "")
+        _write_text(art15 / "release_candidates/.keep", "")
+        r15 = inspect_project(dev15, title, art15, None)
+        _check(r15["counts"]["phases_done"] == 0, "case 15 zero phases done")
+        _check(r15["proof_layers"]["extraction"] == "uncertain", "case 15 extraction not success")
+        _check(r15["proof_layers"]["build_apply"] == "pending", "case 15 build_apply pending")
+        _check(r15["proof_layers"]["package_release"] == "pending", "case 15 package_release pending")
+
+        # 16. Actual distributed guide-state template produces zero fake decisions/hypotheses/skips
+        tpl_path = Path(__file__).resolve().parents[2] / "jhf-kr-patch" / "templates" / "guide-state.md"
+        _check(tpl_path.is_file(), "case 16 template exists")
+        dev16, art16 = base / "c16_dev", base / "c16_art"
+        dev16.mkdir()
+        art16.mkdir()
+        _write_text(dev16 / f"tooling/notes/{title}_guide_state.md", tpl_path.read_text(encoding="utf-8"))
+        r16 = inspect_project(dev16, title, art16, None)
+        _check(r16["recorded_decision_ids"] == [], "case 16 no fake decisions")
+        _check(r16["unverified_hypothesis_ids"] == [], "case 16 no fake hypotheses")
+        _check(r16["skipped_phases"] == [], "case 16 no fake skips")
+
+        # 17. Markdown edge cases: '<' comparator, bold status, Phase label, Korean origin, escaped pipe,
+        #     code fence ignore, superscript phase, duplicate ID last-row-wins, checklist Q, CP949 file
+        dev17, art17 = base / "c17_dev", base / "c17_art"
+        dev17.mkdir()
+        art17.mkdir()
+        _write_text(
+            dev17 / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "```markdown",
+                    "## Phase Progress (1~8)",
+                    "| 1 | fake | pre | skipped | | |",
+                    "```",
+                    "## Decision Log",
+                    "| ID | Phase | Issue | Decision | Rationale | Reversibility | Status |",
+                    "| --- | --- | --- | --- | --- | --- | --- |",
+                    "| D-010 | 1 | root | separate | safe | two-way | confirmed |",
+                    "| D-010 | 1 | root | changed | updated | two-way | superseded |",
+                    "## Hypotheses & Verification",
+                    "| ID | Phase | 출처 | 가설 | 신뢰도 | 검증 방법 / 결과 | 상태 |",
+                    "| --- | --- | --- | --- | --- | --- | --- |",
+                    "| H-010 | Phase 2 | 사용자 | size < 16 header a\\|b | weak_hypothesis | probe | **unverified** |",
+                    "| H-011 | 2 | user | dup test | weak_hypothesis | init | unverified |",
+                    "| H-011 | 2 | user | dup test | weak_hypothesis | disproved | refuted |",
+                    "| H-012 | ² | user | bad superscript | weak_hypothesis | check | unverified |",
+                    "## Open Frontier",
+                    "- [ ] Q1: confirm header size < 16",
+                ]
+            )
+            + "\n",
+        )
+        r17 = inspect_project(dev17, title, art17, None)
+        _check(r17["skipped_phases"] == [], "case 17 fenced skip ignored")
+        _check(r17["recorded_decision_ids"] == [], "case 17 duplicate D-010 last-row superseded")
+        _check("duplicate_id_in_guide_state:D-010" in r17["warnings"], "case 17 dup D warning")
+        _check("duplicate_id_in_guide_state:H-011" in r17["warnings"], "case 17 dup H warning")
+        _check("H-010" in r17["unverified_hypothesis_ids"], "case 17 comparator & bold preserved")
+        _check("H-011" not in r17["unverified_hypothesis_ids"], "case 17 H-011 refuted wins")
+        _check({"id": "H-010", "phase": 2} in r17["priority_user_hypotheses"], "case 17 Phase 2 + Korean origin")
+        _check("Q1" in r17["open_decision_ids"], "case 17 checklist Q1 parsed")
+
+        dev17b = base / "c17b_dev"
+        (dev17b / "tooling/notes").mkdir(parents=True)
+        (dev17b / f"tooling/notes/{title}_guide_state.md").write_bytes("한글 CP949 내용".encode("cp949"))
+        r17b = inspect_project(dev17b, title, None, None)
+        _check(r17b["status"] == "uncertain", "case 17b cp949 uncertain")
+        _check(any(w.startswith("malformed_guide_state:") for w in r17b["warnings"]), "case 17b cp949 warning")
+
+        # 18. JSON/security edge cases: NaN, deep nesting, huge int, enum leak, str bool, artifact overlap,
+        #     refuse overwrite .md, all-skipped scope reassessment
+        dev18, art18, game18 = base / "c18_dev", base / "c18_art", base / "c18_game"
+        dev18.mkdir()
+        art18.mkdir()
+        game18.mkdir()
+        _write_text(art18 / f"reports/{title}_readiness_report.json", '{"status": "success", "x": NaN}\n')
+        _write_text(art18 / f"reports/{title}_workbook_shape_report.json", "[" * 1500 + "]" * 1500)
+        _write_text(art18 / f"reports/{title}_preflight_report.json", '{"n": ' + ("9" * 5000) + "}")
+        _write_json(
+            art18 / f"reports/{title}_engine_structure_scan.json",
+            {
+                "status": "success",
+                "errors": [],
+                "target": {"title": title},
+                "coverage": {"complete": "false"},
+                "engine_class": str(base),
+                "confidence": "confirmed",
+                "recommended_next_step": "static_first_ghidra_abi",
+            },
+        )
+        r18 = inspect_project(dev18, title, art18, game18)
+        _check(r18["status"] == "uncertain", "case 18 json/scan uncertain")
+        _check(r18["scan_summary"]["engine_class"] is None, "case 18 enum leak stripped")
+        _check(str(base) not in json.dumps(r18, ensure_ascii=False), "case 18 no abs path leak")
+        _check(r18["scan_summary"]["coverage_complete"] is None, "case 18 string bool rejected")
+
+        nested_art = game18 / "out_art"
+        nested_art.mkdir()
+        r18_art = inspect_project(dev18, title, nested_art, game18)
+        _check(r18_art["status"] == "blocked", "case 18 artifact in game blocked")
+        _check("artifact_in_game_root" in r18_art["warnings"], "case 18 artifact warning")
+
+        unrelated_md = base / "keep_me.md"
+        _write_text(unrelated_md, "# do not overwrite\n")
+        refused = False
+        try:
+            write_report_atomic(unrelated_md, {"report_type": REPORT_TYPE})
+        except GuideInspectionError as exc:
+            refused = exc.code == "ERR_GUIDE_OUT_REFUSE_OVERWRITE"
+        _check(refused, "case 18 refuse overwrite unrelated md")
+
+        dev18s, art18s = base / "c18s_dev", base / "c18s_art"
+        dev18s.mkdir()
+        art18s.mkdir()
+        _write_text(
+            dev18s / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "## Phase Progress (1~8)",
+                    "| Phase | Name | Stage | Status | Evidence | Exit Gate |",
+                    "| --- | --- | --- | --- | --- | --- |",
+                    *[f"| {p} | p{p} | pre | skipped | | |" for p in range(1, 9)],
+                ]
+            )
+            + "\n",
+        )
+        r18s = inspect_project(dev18s, title, art18s, None)
+        _check(r18s["next_gate"] == "scope_reassessment_required", "case 18 all skipped reassessment")
+        _check(r18s["recommended_phase"] == 1, "case 18 all skipped resets to p1")
+
+        # 19. narrow_rescan_once_then_static_first stays in Phase 2 with structure-scan when profile missing
+        dev19, art19, game19 = base / "c19_dev", base / "c19_art", base / "c19_game"
+        _seed_phase1(dev19, art19, game19, title)
+        _write_json(
+            art19 / f"reports/{title}_engine_structure_scan.json",
+            {
+                "status": "success",
+                "errors": [],
+                "target": {"title": title},
+                "coverage": {"complete": True},
+                "engine_class": "unknown",
+                "confidence": "weak_hypothesis",
+                "recommended_next_step": "narrow_rescan_once_then_static_first",
+                "oss_unpack_candidates": [],
+                "protector_signals": [],
+            },
+        )
+        _write_text(
+            dev19 / f"tooling/notes/{title}_guide_state.md",
+            "\n".join(
+                [
+                    "## Hypotheses & Verification",
+                    "| ID | Phase | 출처 | 가설 | 신뢰도 | 검증 방법 / 결과 | 상태 |",
+                    "| --- | --- | --- | --- | --- | --- | --- |",
+                    "| H-001 | 2 | user | Mixed engine guess | weak_hypothesis | rescan | unverified |",
+                ]
+            )
+            + "\n",
+        )
+        r19 = inspect_project(dev19, title, art19, game19)
+        _check(r19["recommended_phase"] == 2, "case 19 keeps phase 2 for narrow rescan")
+        _check(r19["recommended_skill"] == "game-engine-structure-scan", "case 19 recommends scanner")
+        _check(r19["pending_priority_user_hypotheses"] == [{"id": "H-001", "phase": 2}], "case 19 surfaces H-001")
 
     print("SELFTEST_OK")
     return 0
@@ -1325,6 +1901,11 @@ def main(argv: list[str] | None = None) -> int:
         report = inspect_project(dev_root, title, artifact_dir, game_root)
         if out_path is not None:
             write_report_atomic(out_path, report)
+            print(
+                f"OK phase={report['recommended_phase']} status={report['status']} "
+                f"skill={report['recommended_skill']} warnings={report['counts']['warnings']} "
+                f"priority_user_hypotheses={len(report['pending_priority_user_hypotheses'])}"
+            )
         else:
             sys.stdout.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
         return 0

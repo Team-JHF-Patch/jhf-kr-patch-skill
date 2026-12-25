@@ -44,13 +44,25 @@ updated: YYYY-MM-DD
 
 허용 가역성: `two-way` | `one-way`. 허용 상태: `confirmed` | `revisit` | `superseded`.
 
-## User Claims & Hypotheses
+## Consent Log
 
-| ID | Phase | 사용자 제공 가설 | 초기 신뢰도 | 검증 방법 / 대상 | 상태 |
+| ID | 범위 | approval_span | 승인 주체/시각 | 대상·만료·철회 조건 | 상태 |
 | --- | --- | --- | --- | --- | --- |
-| H-001 | 2 | `<예상 엔진·포맷·인코딩·패킹 추측>` | `weak_hypothesis` | `game-engine-structure-scan` 실측 | `unverified` |
+| C-001 | `<web_research\|download\|install_exec\|game_root\|remote>` | `<once\|batch>` | `<approved_by / YYYY-MM-DD HH:MM>` | `<대상 범위·만료·철회 조건>` | `active` |
 
-허용 신뢰도: `weak_hypothesis` | `strong_hypothesis`. 허용 상태: `unverified` | `confirmed` | `revised` | `refuted`.
+허용 범위: `web_research` | `download` | `install_exec` | `game_root` | `remote`. 허용 상태: `active` | `expired` | `revoked`.
+
+## Hypotheses & Verification
+
+| ID | Phase | 출처 | 가설 | 신뢰도 | 검증 방법 / 결과 | 상태 |
+| --- | --- | --- | --- | --- | --- | --- |
+| H-001 | 2 | user | `<예상 엔진·포맷·인코딩·패킹 추측>` | `weak_hypothesis` | `game-engine-structure-scan` 우선 검증 | `unverified` |
+
+허용 출처: `user` | `reanalysis`. 허용 신뢰도: `weak_hypothesis` | `strong_hypothesis`. 허용 상태: `unverified` | `confirmed` | `revised` | `refuted`.
+
+### Negative Evidence & Web Research Log
+
+- `<Phase / 대상>`: `<실패·기각 조건(동일 조건 반복 금지) 또는 웹 리서치 결과(유사 사례·포맷 명세·OSS 유무 및 미발견 negative_evidence)>`
 
 ## Open Frontier
 

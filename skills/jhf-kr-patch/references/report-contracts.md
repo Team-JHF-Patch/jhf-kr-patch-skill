@@ -106,9 +106,11 @@
 
 - `inspection_roots`: `dev`, `artifact`, `game`의 주입 여부(`provided` | `default_dev_analysis_out` | `not_provided`). 루트 자체는 `inputs: []`로 둔다.
 - `recommended_phase`, `recommended_stage_band`, `recommended_skill`, `recommended_references`: 가장 이른 미완료 Phase 기준 권장 다음 행동.
-- `phase_states`: Phase 1~8별 `status`(`pending` | `in_progress` | `needs_review` | `done` | `skipped`), `present_artifacts`, `missing_artifacts`, `notes`.
-- `skipped_phases`, `recorded_decision_ids`, `open_decision_ids`, `unverified_hypothesis_ids`, `missing_scaffolds`, `scan_summary`: `<title>_guide_state.md`의 합의된 건너뜀, `D-xxx` 결정, `H-xxx` 미검증 가설과 스캔 요약.
-- 보수적 판정 불변식: `game_root` 중첩 시 `status="blocked"`(`failure_type="path_mismatch"`), 깨진 JSON 또는 불완전 스캔 시 `status="uncertain"`, `skipped`는 하드 경고(`needs_review`)를 우회하거나 `proof_layers`를 `"success"`로 승격하지 못한다. 디스크 파일만으로 `proof_layers.runtime_visible`을 `"success"`로 승격하지 않고 `"pending"`으로 유지한다.
+- `phase_states`: Phase 1~8별 `status`(`pending` | `in_progress` | `needs_review` | `done` | `skipped`), `present_artifacts`, `missing_artifacts`, `notes`(`verify_user_hypothesis_first:<id>` 포함 가능).
+- `skipped_phases`, `recorded_decision_ids`, `open_decision_ids`, `unverified_hypothesis_ids`, `priority_user_hypotheses`, `pending_priority_user_hypotheses`, `missing_scaffolds`, `scan_summary`: `<title>_guide_state.md`의 실제 적용된 건너뜀, `D-xxx` 결정, `Hypotheses & Verification`(`H-xxx` 미검증·사용자 우선 검증 가설; 구 `User Claims & Hypotheses` 6열 표 하위 호환)과 enum 화이트리스트 기반 스캔 요약.
+- `advisory_warnings`: `protector_signals_present`처럼 즉시 차단(`uncertain`)이 아닌 지속 주의 경고.
+- 결과·증명 판정 불변식: JSON 결과 리포트는 `status == "success"`, `errors` 공란, `target.title` 일치(제공 시)를 모두 만족할 때만 유효하다. `proof_layers`의 `extraction`/`build_apply`/`package_release`는 해당 원본 리포트가 `success`를 증명할 때만 승격하며, `runtime_memory`/`runtime_visible`은 항상 `"pending"`을 유지한다.
+- 안전·출력 불변식: `game_root` 또는 `artifact_dir` 중첩 시 `status="blocked"`(`failure_type="path_mismatch"`), 깨진/불완전 스캔·비표준 JSON(`NaN` 등)·깨진 `guide_state` 시 `status="uncertain"`, 모든 Phase가 `done`/`skipped`인데 `phases_done < 8`이면 `next_gate="scope_reassessment_required"`를 반환한다. `--out` 저장 시 stdout은 컨텍스트 절약용 1줄 요약만 출력하며 기존 비-리포트 파일 덮어쓰기는 거부한다(`ERR_GUIDE_OUT_REFUSE_OVERWRITE`).
 
 ## 금지
 

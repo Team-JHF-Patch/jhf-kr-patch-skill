@@ -448,6 +448,20 @@ def check_skills(errors: list[str], cache: dict[Path, str | None]) -> int:
     return len(skill_dirs)
 
 
+def parse_json_no_dup_keys(text: str) -> Any:
+    """Parse JSON while rejecting duplicate keys in any object."""
+
+    def _no_dup_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        obj: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in obj:
+                raise json.JSONDecodeError(f"duplicate JSON key: {key!r}", text, 0)
+            obj[key] = value
+        return obj
+
+    return json.loads(text, object_pairs_hook=_no_dup_hook)
+
+
 def check_references(errors: list[str], cache: dict[Path, str | None]) -> tuple[int, int]:
     if not REFS_DIR.is_dir() or not TEMPLATES_DIR.is_dir():
         errors.append("ERR_REF_DIR_MISSING: references/ or templates/ directory missing.")
@@ -515,12 +529,19 @@ def check_references(errors: list[str], cache: dict[Path, str | None]) -> tuple[
                 if prefix == "<guide_skill_dir>":
                     cand_paths = [
                         SKILLS_DIR / "jhf-kr-patch-guide" / rest,
+                    ]
+                elif prefix == "<scan_skill_dir>":
+                    cand_paths = [
+                        SKILLS_DIR / "game-engine-structure-scan" / rest,
+                    ]
+                elif md_file.parent == REFS_DIR:
+                    cand_paths = [
                         md_file.parent / rest,
+                        SKILLS_DIR / "game-engine-structure-scan" / rest,
                     ]
                 else:
                     cand_paths = [
                         md_file.parent / rest,
-                        SKILLS_DIR / "game-engine-structure-scan" / rest,
                     ]
             elif script_tok.startswith(("../", "./")):
                 cand_paths = [md_file.parent / script_tok]
@@ -611,7 +632,7 @@ def check_manifests(errors: list[str], cache: dict[Path, str | None]) -> int:
         if text is None:
             continue
         try:
-            data = json.loads(text)
+            data = parse_json_no_dup_keys(text)
         except json.JSONDecodeError as exc:
             errors.append(f"ERR_MANIFEST_JSON: {rel_display(mpath)}: {exc}")
             continue
@@ -782,7 +803,7 @@ def check_hardcoded_paths_and_eof(
             errors.append(f"ERR_PATH_LEAK: {label} in {rel_display(path)}:{line_no}")
         if path.suffix.lower() == ".json":
             try:
-                parsed = json.loads(text)
+                parsed = parse_json_no_dup_keys(text)
             except json.JSONDecodeError:
                 continue
             for value in iter_json_strings(parsed):
