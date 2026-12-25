@@ -1,6 +1,6 @@
 <div align="center">
   <h1>JHF KR Patch Skill</h1>
-  <p>PC 및 레거시 게임 한국어 패치 작업을 위한 경로 비의존 Agent Skill</p>
+  <p>PC 게임 한국어 패치 스캐폴딩을 위한 Claude code 및 Codex 호환 Skill</p>
 </div>
 
 <div align="center">
