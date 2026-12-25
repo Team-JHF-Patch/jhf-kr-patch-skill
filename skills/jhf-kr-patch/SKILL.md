@@ -55,7 +55,7 @@ PC와 레거시 게임 한국어 패치를 위한 2-트랙 병행 워크플로�
 - **양방향 전환**: 분석과 번역 사이를 전환할 때 상태 문서 3종(`guide_state` 사용 시, `master_status`, `session_boot.md`)을 플러시한다. `<title>_profile.json`은 `jhf-kr-patch-analyze`가 갱신하고, `jhf-kr-patch-localize`는 요청과 재평가 결과만 기록한다. 가이드 이탈은 플러시 후 직행하고, 복귀 시 점검기를 재실행해 디스크 차이를 먼저 보고한다.
 - **공통 규칙**:
   - 사용자 구조 가설은 안전 게이트 안에서 우선 검증하고, 기각되거나 실패하면 `negative_evidence`를 기록한 뒤 새 가설로 재분석한다. 무근거로 2회 연속 실패하면 중단한다(`references/evidence-and-safety-gates.md`).
-  - 커스텀 구현 전에는 허용 범위 안에서 기존 도구와 명세를 먼저 조사한다(`references/skill-and-tool-research.md`).
+  - 커스텀 구현 전에는 기존 도구와 명세를 먼저 조사한다(웹은 허용 범위 안에서, `references/skill-and-tool-research.md`).
   - Phase 전환, 장기 분석 서브목표, 가설 기각, 모드 전환, 압축이나 중단 전에는 디스크에 플러시한다(`references/workspace-and-path-contract.md`).
 - **실행 순서**: 엔진 미식별 시 `game-engine-structure-scan`을 먼저 실행한다. (1) `session_boot.md`, `master_status`, `guide_state`, `source_lock`을 확인하고, (2) 해당 reference 1-2개를 직접 연다(고위험, 네트워크, 원격 작업은 `references/evidence-and-safety-gates.md` 필수). (3) 한 번에 변수와 artifact를 하나씩 처리하고 최고 proof layer와 미실행 단계를 분리 보고한다.
 

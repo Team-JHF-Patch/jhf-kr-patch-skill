@@ -11,7 +11,7 @@
   - `pipeline.md`나 `<title>_profile.json`에 `release_topology`를 선언했다면 실제 대상과 일치해야 한다. 충돌하거나 불명확하면 `A2` 전에 중단한다.
   - 확정된 토폴로지와 대상 `owner/repo`는 같은 `vN` 안에서 바꾸지 않는다.
 - **`single-repo` (기본)**: 개발 소스와 GitHub Release가 같은 저장소다. 로컬 clean trunk만 사용하며 `A -> B -> C -> E`로 진행한다(`D1~D4`는 `Not applicable`).
-- **`dual-repo` (선택)**: 비공개 `source` 저장소와 별도 공개 `release` 저장소를 분리한다. `source`는 로컬 clean trunk를 유지한다. 공개 `release` 저장소의 공개 릴리즈에서는 `B1/B3` `release/*` 커밋, `C3` `candidate_stage`, `D1-D4` PR rebase merge, `release_finalize`를 수행한다.
+- **`dual-repo` (선택)**: 비공개 `source` 저장소와 별도 공개 `release` 저장소를 분리한다. `source`는 로컬 clean trunk를 유지한다. 공개 `release` 저장소의 모든 공개 릴리즈에서는 `B1/B3` `release/*` 커밋, `C3` `candidate_stage`, `D1-D4` PR rebase merge, `release_finalize`를 수행한다.
 
 ## Stage 5T -> 7P `source-tag-first` 상태 머신과 `A1~E5` 체크리스트
 

@@ -125,7 +125,7 @@
   - **공통 리포트 검증**: JSON 결과 리포트는 중복 키와 비표준 JSON 상수(`NaN` 등)를 거부한다. `report_type` 기대 집합, `status == "success"`, `errors` 공란, `target` 객체 및 `target.title` 타입/일치(승격 시 plan과 preflight 양쪽 일치 필수), `proof_layers` 객체와 허용 enum을 만족할 때만 유효하다.
   - **`--title` 규칙**: `scan_game_structure.py`와 동일한 파일명 안전 `title_id`(`^[A-Za-z0-9._-]+$`, 1-64자, 선두 `.`/`-` 및 `..` 금지)를 사용한다.
   - **Phase 3 `done`**: 두 추출 리포트의 `proof_layers.extraction == "success"`를 모두 요구한다. `3A`/`3B` 분리 행은 두 행이 모두 존재하고 둘 다 `skipped`일 때만 Phase 3을 건너뛴다.
-  - **Phase 5 `done` (번역 트랙 완료)**: Phase 1과 4 완료, 전역 비차단, preflight 통과(`target.title` 일치), 그리고 `prepared-promotion-plan.json`의 `plan_valid` AND `human_review_verified` AND `promotion_completed`가 모두 충족돼야 성립한다.
+  - **Phase 5 `done` (번역 트랙 완료)**: Phase 1과 4 완료, 경로 중첩 및 공통 단계 차단 없음, preflight 통과(`target.title` 일치), 그리고 `prepared-promotion-plan.json`의 `plan_valid` AND `human_review_verified` AND `promotion_completed`가 모두 충족돼야 성립한다.
     - plan 세부 조건: `target.title` 일치, 비어 있지 않은 유효 64-hex `sha256`/`plan_sha256` 또는 구조 엔트리 목록 1개 이상과 존재하는 모든 봉인 필드 유효, `human_reviewed: true`, `promoted: true`/`status: "promoted"`. 부정값, 비-bool, 모순 상태, `errors`는 차단한다. 실제 파일 해시 재대조는 로컬 CLI 책임이다.
   - **`convergence.ready` (합류 가능)**: Phase 5 완료 조건에 더해 Phase 3까지 포함해 Phase 1, 3, 4, 5가 모두 완료되고 전역 비차단일 때만 true다.
   - **Phase 6과 Phase 8**: Phase 6은 자체 배포 리포트(`build_apply == "success"`)로 완료 판정한다. Phase 8은 패키지 증명 후에도 L4 가시 증명 전에는 `in_progress`(`package_release_verified_l4_pending`)로 두며, 전역 차단 중에는 합류 완료와 L4 대기 표기를 억제한다. `runtime_memory`와 `runtime_visible`은 항상 `"pending"`을 유지한다.

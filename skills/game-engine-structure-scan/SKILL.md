@@ -23,7 +23,7 @@ description: >-
 
 1. **루트 분리 확인**: 주입받은 `<dev_root>`와 `<game_root>`가 분리돼 있는지 확인한다. 탐색 전용 junction과 symlink는 스캔 대상에서 제외한다.
 2. **동봉 결정적 스캐너 실행**: `<skill_dir>`(이 `SKILL.md`가 놓인 디렉터리)의 `scripts/scan_game_structure.py`를 기본 1차 도구로 실행한다. Python 표준 라이브러리 전용 read-only 도구이며 심볼릭 링크/junction 차단과 원자적 출력 교체를 지원한다.
-   - **정적과 엔진 신호**: PE 헤더, Authenticode 분리, 오버레이, 섹션 엔트로피, 패커와 프로텍터 마커, 임포트, 기성·레트로 엔진 30종과 미들웨어 5종 시그니처.
+   - **정적 분석 및 엔진 신호**: PE 헤더, Authenticode 분리, 오버레이, 섹션 엔트로피, 패커와 프로텍터 마커, 임포트, 기성·레트로 엔진 30종과 미들웨어 5종 시그니처.
    - **컨테이너와 레거시 신호**: 확장자 없는 바이너리, 헤더/본문 엔트로피, 임베디드 zlib/gzip/압축 스트림, 1990년대 DOS MZ/LE/NE 패커와 익스텐더, 고전 압축(SZDD/KWAJ/LHA/CAB).
    - **구조화 출력**: `oss_unpack_candidates`, 분리된 `protector_signals`, `unmapped_known_formats`, `runtime_target_candidates`, `ghidra_seed_hints`.
    ```text

@@ -61,5 +61,5 @@ description: >-
 ## 분석 전환 핸드오프 및 세션 플러시
 
 - **기술 쟁점만 전환(`-> jhf-kr-patch-analyze`)**: 인물 관계나 장면 근거 부족은 여기서 해결한다. `needs_budget`(growth, 호출 구조), 화자·분기 ID 기술 출처, 미확인이나 복원 불가 제어코드, `needs_glyph_registry`만 요청 ID와 `stable_id`를 붙여 `jhf-kr-patch-analyze`로 넘긴다. `unresolved` 항목은 새 근거 없이 재전송하지 않는다.
-- **플러시**: 전환이나 중단 전에 열린 `needs_context`, `needs_canon`, `needs_budget`, 제어코드, 글리프 건수를 기록한다. 대표 `stable_id`, `active_track`, `translation_budget_mode`, 다음 batch도 `<title>_guide_state.md`(사용 시), `<title>_master_status.md`, `session_boot.md`에 남긴다.
+- **플러시**: 전환이나 중단 전에 열린 `needs_context`, `needs_canon`, `needs_budget`, 제어코드, 글리프 건수를 아래 상태 문서에 기록한다. 대표 `stable_id`, `active_track`, `translation_budget_mode`, 다음 batch도 `<title>_guide_state.md`(사용 시), `<title>_master_status.md`, `session_boot.md`에 남긴다.
 - **레퍼런스**: `../jhf-kr-patch/references/canon-and-translation-quality.md`, `../jhf-kr-patch/references/workbook-and-promotion.md`, `../jhf-kr-patch/references/encoding-and-font-analysis.md`.

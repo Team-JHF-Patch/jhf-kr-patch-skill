@@ -52,10 +52,10 @@
 | `3` | 로컬 게임 적용 | 패치 CLI: `apply --artifact <id>` 또는 `build-apply` | 프로세스 이중 `STOPPED`, 순정 봉인 백업, rollback |
 | `4` | drop-in / 배포 번들 export | 패치 CLI: `export --artifact <id>`, `build-deployment-bundle`, `export-deployment-patches` | 채널(`candidate` vs `dev`)별 체크섬 계약 준수 |
 | `5T` | 릴리즈 시작 (`source-tag-first`) & `Human Gate 1` | `publication_guard begin` (`A1-A3`) -> plan/노트 검토 (`B1-B3`) | 사용자 명시 요청, clean `main`, Gate 1 승인 전 `package` 금지 |
-| `5` | 릴리즈 패키징 | 패치 CLI: `package --artifact <id> --release-plan <plan.json>` (`B3`에서 승인·봉인된 release plan 사용; `dual-repo` 시 `candidate_stage stage` 병행) (`C1~C3`) | tag/commit/dirty 검증 + 동일 트랜잭션 Stage 6 |
+| `5` | 릴리즈 패키징 | 패치 CLI: `package --artifact <id> --release-plan <plan.json>` (`B3`에서 승인·봉인된 release plan 사용; `dual-repo` 시 `candidate_stage stage` 병행) (`C1-C3`) | tag/commit/dirty 검증 + 동일 트랜잭션 Stage 6 |
 | `6` | clean/temp dir/ZIP 재검증 | 패치 CLI: `verify-package --artifact <id> --release-zip <zip>` | dir/ZIP 해시·복원 closure 검증 |
-| `7D` | 비공개 draft 업로드·재검증 | `publication_guard create-draft` + 인증 재다운로드 (`E1~E3`; `dual-repo`는 `D4` 수렴 후 진입) | `draft=true`·`make_latest=false`, API/CLI 전용 |
-| `7P` | 요청 채널 공개 | `publication_guard publish` + `audit` (`E4~E5`) | 명시 승인, 동일 `vN` 재사용 금지 |
+| `7D` | 비공개 draft 업로드·재검증 | `publication_guard create-draft` + 인증 재다운로드 (`E1-E3`; `dual-repo`는 `D4` 수렴 후 진입) | `draft=true`·`make_latest=false`, API/CLI 전용 |
+| `7P` | 요청 채널 공개 | `publication_guard publish` + `audit` (`E4-E5`) | 명시 승인, 동일 `vN` 재사용 금지 |
 
 - 요청보다 높은 Stage로 자동 승격하지 않는다.
 - Stage 2 `build`는 승격된 정본 레지스트리만 입력으로 받고 후보 루트를 직접 소비하지 않는다.

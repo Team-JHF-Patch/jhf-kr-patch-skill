@@ -5,6 +5,19 @@
 - 버전 표기와 플러그인 매니페스트·Git 태그는 모두 SemVer 3자리(`<major>.<minor>.<patch>`, 예: `0.3.0`)로 통일합니다.
 - 호환 변경·문서/정책 보강은 `<patch>`, 기능/구조 개편은 `<minor>`, 장기 안정화 승격은 `1.0.0`을 올립니다.
 
+## 0.4.4 - 2026-12-26
+
+공개 문서, 스킬 문서, 레퍼런스 전반의 가독성과 표기 일관성을 정제하고 계약 문구를 실제 점검기 동작에 맞춰 다듬었습니다.
+
+- **문서 구조 및 계약 문구 정교화**:
+  - `skills/jhf-kr-patch/references/report-contracts.md`의 부재 근거 억제, 예산 승격, 완료 판정, Phase 1 검증 경계, 출력 안전 규칙을 하위 불릿으로 분해했습니다. Phase 5 완료 조건은 실제 상태 점검기 판정 기준(`경로 중첩 및 공통 단계 차단 없음`)과 맞췄습니다.
+  - `ghidra-and-abi-analysis.md`의 Phase 3A 이후 조기 진입 표현(`조기 진입할 수 있다`), `launcher-and-runtime-hook.md`의 복원 후 재조회 범위(`전체 원본 해시`, `이전 상태로 되돌리거나`), `release-and-handoff.md`의 `dual-repo` 적용 범위(`모든 공개 릴리즈`), `jhf-kr-patch-localize/SKILL.md`의 상태 문서 기록 위치를 명확히 했습니다.
+- **문체 및 표기 통일**:
+  - `README.md`와 `CONTRIBUTING.md`의 장문 설명과 검증기 항목 목록을 정리했습니다(`Claude code` 표기 수정 포함).
+  - 6개 `SKILL.md`와 16개 레퍼런스의 해라체 및 체언 종결 문장, 과밀 가운뎃점·중첩 괄호, 일반 산문 em dash, 유니코드 화살표(`->`/`<->`), Stage 표 범위 표기를 일관되게 정리했습니다.
+- **메타데이터 동기화**:
+  - 매니페스트 3종(`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.codex-plugin/plugin.json`)과 `scripts/validate_skill_repo.py`(`EXPECTED_VERSION="0.4.4"`)를 `0.4.4`로 맞췄습니다.
+
 ## 0.4.3 - 2026-12-26
 
 증거 승격 방어, 스캐너 엔진 확정 기준·부분 검사 부재 근거 억제·경로 정제, `source_lock` 구조 검증을 강화하고 사용 기대치 문구를 보강했습니다.
